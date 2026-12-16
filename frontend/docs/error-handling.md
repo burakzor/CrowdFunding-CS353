@@ -11,32 +11,26 @@
 >
 > | File | Contents |
 > | --- | --- |
-> | `src/lib/http/types.ts` | `BackendResponse<T>`, `ErrorResult` |
+> | `src/lib/http/parse-response.ts` | `unwrap()`, `readErrorMessage()` — the **only** code that knows the backend's response shape |
 > | `src/lib/http/app-error.ts` | `AppError` class |
 > | `src/lib/http/basic-fetch.ts` | `basicFetch<T>()` — the only way to call the backend |
 > | `src/lib/http/to-result.ts` | `toResult()` — turns non-fatal errors into inline-renderable data |
 
-## 1. Backend response envelope
+## 1. Backend response shape
 
-Every backend response uses this shape. Verify it against the backend's common
-response class once that exists.
+The response format is owned by the backend and is **not fixed yet** (it may be a
+wrapper object, a plain payload, or differ between success and error). So:
 
-```ts
-// src/lib/http/types.ts
-export interface BackendResponse<T> {
-  timestamp: string;
-  status_code: number;
-  success: boolean;
-  data: T | null;
-  error: string | null;
-  message: string | null; // primary human-readable detail
-}
-
-export interface ErrorResult {
-  code: number;
-  message: string;
-}
-```
+- **Do not assume or hardcode a response shape** anywhere in components, domain
+  fetchers, or this doc's helpers.
+- All knowledge of the shape lives in `src/lib/http/parse-response.ts`. Write it from
+  the real backend contract (Spring DTOs / OpenAPI spec) and change only this file
+  if the contract changes:
+  - `unwrap<T>(endpoint, status, body): T` — returns the payload from a 2xx body;
+    throws `AppError.backend(…)` if the body reports a failure and
+    `AppError.critical(…)` if required data is missing.
+  - `readErrorMessage(body): string | undefined` — extracts the user-facing message
+    from an error body, if the backend sends one.
 
 ## 2. Server-side data fetching: `basicFetch` + `AppError`
 
@@ -50,47 +44,32 @@ export interface ErrorResult {
 ```ts
 // src/lib/http/basic-fetch.ts
 import { AppError } from '@/lib/http/app-error';
-import type { BackendResponse } from '@/lib/http/types';
+import { readErrorMessage, unwrap } from '@/lib/http/parse-response';
 
 export async function basicFetch<T>(url: string, options?: RequestInit): Promise<T> {
   const res = await fetch(url, options);
+  if (res.status === 204) return undefined as T;
 
-  // HTTP error (body may or may not be JSON)
-  if (!res.ok) {
-    let parsed: BackendResponse<unknown> | null = null;
-    try {
-      parsed = (await res.json()) as BackendResponse<unknown>;
-    } catch {
-      /* non-JSON body */
-    }
-    throw AppError.http(res.status, url, parsed);
-  }
-
-  let body: BackendResponse<T>;
+  let body: unknown = null;
   try {
-    body = (await res.json()) as BackendResponse<T>;
+    body = await res.json();
   } catch {
-    throw AppError.backend(url, {
-      timestamp: new Date().toISOString(),
-      status_code: res.status,
-      success: false,
-      data: null,
-      error: 'INVALID_JSON',
-      message: 'Invalid JSON response',
-    });
+    if (res.ok) throw AppError.backend(url, res.status, null, 'Invalid JSON response');
+    // non-JSON error body: keep body = null
   }
 
-  if (!body || !body.success) throw AppError.backend(url, body);
-  if (body.data == null) throw AppError.critical(url, body);
+  if (!res.ok) throw AppError.http(url, res.status, body, readErrorMessage(body));
 
-  return body.data;
+  return unwrap<T>(url, res.status, body);
 }
 ```
 
 ```ts
 // src/lib/http/app-error.ts
-import type { BackendResponse } from '@/lib/http/types';
 
+// HTTP:          non-2xx response
+// BACKEND:       2xx, but the body reports a failure or can't be read
+// CRITICAL_DATA: success, but data the caller requires is missing
 export type ErrorKind = 'HTTP' | 'BACKEND' | 'CRITICAL_DATA';
 
 const PREFIX: Record<ErrorKind, string> = {
@@ -99,36 +78,33 @@ const PREFIX: Record<ErrorKind, string> = {
   CRITICAL_DATA: 'Critical data error',
 };
 
-export class AppError<T = unknown> extends Error {
+export class AppError extends Error {
   override readonly name = 'AppError';
 
   constructor(
     public readonly kind: ErrorKind,
-    public readonly response?: BackendResponse<T> | null,
-    public readonly endpoint?: string,
-    public readonly status?: number, // HTTP status or backend status_code
+    public readonly endpoint: string,
+    public readonly status: number,
+    public readonly body: unknown = null, // raw response body, shape unknown here
+    public readonly userMessage?: string, // from readErrorMessage(), if any
   ) {
-    const detail = response?.message ?? response?.error ?? 'Unknown error';
-    const parts = [`${PREFIX[kind]}: ${detail}`];
-    if (typeof status === 'number') parts.push(`status=${status}`);
-    if (endpoint) parts.push(`url=${endpoint}`);
-    super(parts.join(' | '));
+    super(`${PREFIX[kind]}: ${userMessage ?? 'Unknown error'} | status=${status} | url=${endpoint}`);
   }
 
   static is(e: unknown): e is AppError {
     return e instanceof AppError;
   }
 
-  static http<T = unknown>(status: number, endpoint: string, response?: BackendResponse<T> | null) {
-    return new AppError<T>('HTTP', response, endpoint, status);
+  static http(endpoint: string, status: number, body?: unknown, userMessage?: string) {
+    return new AppError('HTTP', endpoint, status, body, userMessage);
   }
 
-  static backend<T = unknown>(endpoint: string, response: BackendResponse<T>) {
-    return new AppError<T>('BACKEND', response, endpoint, response?.status_code);
+  static backend(endpoint: string, status: number, body?: unknown, userMessage?: string) {
+    return new AppError('BACKEND', endpoint, status, body, userMessage);
   }
 
-  static critical<T = unknown>(endpoint: string, response: BackendResponse<T>) {
-    return new AppError<T>('CRITICAL_DATA', response, endpoint, response.status_code);
+  static critical(endpoint: string, status: number, body?: unknown, userMessage?: string) {
+    return new AppError('CRITICAL_DATA', endpoint, status, body, userMessage);
   }
 }
 ```
@@ -157,7 +133,7 @@ Most failures are shown **inside the component** that needed the data; only
 
 | Status | Server Component | Client |
 | --- | --- | --- |
-| 200 / 201 | Render. If `message` is set, show it inline. | Show a success toast **only** if `message` is set. |
+| 200 / 201 | Render. If the response carries a user-facing message, show it inline. | Show a success toast **only** if the response carries a user-facing message. |
 | 400 / 415 | Inline error block. | Reject; the form shows inline validation errors. |
 | 401 | Don't throw. Render a sign-in CTA / pass a "signed out" flag to the client. | Clear the client session (auth mechanism TBD), then reject. |
 | 403 / 405 / 409 | Inline error block. | Reject; component shows it. |
@@ -209,18 +185,18 @@ errors for 4xx and rethrows 5xx so the boundary still catches them.
 ```ts
 // src/lib/http/to-result.ts
 import { AppError } from '@/lib/http/app-error';
-import type { ErrorResult } from '@/lib/http/types';
-
-export type Result<T> = { data: T; error: null } | { data: null; error: ErrorResult };
+export type Result<T> =
+  | { data: T; error: null }
+  | { data: null; error: { code: number; message: string } };
 
 export async function toResult<T>(promise: Promise<T>): Promise<Result<T>> {
   try {
     return { data: await promise, error: null };
   } catch (e) {
-    if (AppError.is(e) && e.status !== undefined && e.status < 500) {
+    if (AppError.is(e) && e.status < 500) {
       return {
         data: null,
-        error: { code: e.status, message: e.response?.message ?? 'Something went wrong' },
+        error: { code: e.status, message: e.userMessage ?? 'Something went wrong' },
       };
     }
     throw e;
@@ -300,7 +276,7 @@ export function onError(error: AppError) {
   if (error.status === 401) {
     // clear client session (auth mechanism TBD)
   }
-  const message = error.response?.message;
+  const message = error.userMessage;
   if (message) {
     // show error toast with `message` (toast library TBD)
   }
@@ -312,8 +288,9 @@ export function onError(error: AppError) {
 The Spring backend is the API, so route handlers should be rare (e.g. a thin BFF
 endpoint). When you write one:
 
-- Return the `BackendResponse` envelope via helpers `ok(data, message?)` and
-  `fail(message, status, error?)` in `src/lib/http/route-response.ts`.
+- Respond in the same shape the backend uses, so clients parse both the same way.
+  Build responses with helpers `ok(…)` and `fail(…)` in
+  `src/lib/http/route-response.ts`, written next to `parse-response.ts`.
 - Catch exceptions, report them, and respond with `fail(…)` and the right status.
 
 Server actions report the error and then throw (or return `{ error: { code, message } }`
@@ -331,6 +308,7 @@ When Sentry is added:
 ## 8. Checklist
 
 - [ ] Backend calls go through `basicFetch`; failures are `AppError`s
+- [ ] Nothing outside `parse-response.ts` assumes the backend response shape
 - [ ] Critical page data throws; section data uses `toResult` + inline UI
 - [ ] Route-resource 404 → `notFound()`; section 404 → inline
 - [ ] `app/error.tsx`, `app/not-found.tsx`, and per-group `error.tsx` exist

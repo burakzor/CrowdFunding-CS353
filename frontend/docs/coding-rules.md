@@ -442,7 +442,7 @@ focus, and measurements.
 - The backend's OpenAPI spec is the single source of truth.
 - One script regenerates server fetchers and client hooks into `src/lib/generated-api/`.
 - Generated code calls through our adapter in `src/lib/http/` (headers, tokens,
-  retries, `BackendResponse` unwrapping, normalized errors).
+  retries, response unwrapping via `parse-response.ts`, normalized errors).
 - **Never edit generated files**; wrap or extend them instead.
 - UI code imports from `@/lib/generated-api` — never calls `fetch`/Axios on its own.
 - Planned scripts: `api:codegen`, `api:verify` (CI fails on diff), `api:clean`.

@@ -41,6 +41,7 @@ These docs are the team's coding standard. **Read the relevant one before you wr
 - No `useEffect` for derived state or reading route params.
 - Style with Tailwind utilities and `@theme` tokens from `src/app/globals.css`; no CSS/SCSS modules, no hardcoded design values, no dynamically built class names.
 - All backend calls go through `basicFetch` and fail with `AppError`; follow the status-code policy in error-handling.md.
+- Don't assume the backend response shape; only `src/lib/http/parse-response.ts` knows it.
 - Wrap conditionally rendered text in an element and keep one text node per element (prevents translator/hydration DOM crashes).
 
 ## Working rules for agents
