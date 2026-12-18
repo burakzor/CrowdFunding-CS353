@@ -67,3 +67,15 @@ CREATE TABLE TeamMember ( -- candidate key: (campaign_id, member_id)
 );
 
 CREATE INDEX idx_teammember_member ON TeamMember (member_id);
+
+
+-- Only accepted invitations create TeamMember rows.
+CREATE TABLE TeamInvitation (
+    campaign_id INT NOT NULL REFERENCES Campaign(campaign_id) ON DELETE CASCADE,
+    member_id INT NOT NULL REFERENCES Member(user_id) ON DELETE CASCADE,
+    role VARCHAR(20) NOT NULL CHECK (role IN ('MANAGER','DESIGNER','ENGINEER','MARKETER','DEVELOPER','OTHER')),
+    status VARCHAR(10) NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','ACCEPTED','DECLINED')),
+    invited_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (campaign_id, member_id)
+);
+CREATE INDEX idx_invitation_member ON TeamInvitation(member_id, status);
