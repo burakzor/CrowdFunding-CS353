@@ -1,11 +1,22 @@
 package com.crowdfunding.backend.features.campaign.controller;
 
 import com.crowdfunding.backend.common.response.PageResponse;
-import com.crowdfunding.backend.features.campaign.dto.CampaignData.*;
+import com.crowdfunding.backend.features.campaign.dto.request.CampaignRequest;
+import com.crowdfunding.backend.features.campaign.dto.request.ReviewRequest;
+import com.crowdfunding.backend.features.campaign.dto.request.StretchGoalRequest;
+import com.crowdfunding.backend.features.campaign.dto.response.CampaignCreatedResponse;
+import com.crowdfunding.backend.features.campaign.dto.response.CampaignResponse;
+import com.crowdfunding.backend.features.campaign.dto.response.EligibilityResponse;
+import com.crowdfunding.backend.features.campaign.dto.response.GoalCreatedResponse;
+import com.crowdfunding.backend.features.campaign.dto.response.InvitationResponse;
+import com.crowdfunding.backend.features.campaign.dto.response.StretchGoalResponse;
+import com.crowdfunding.backend.features.campaign.dto.response.TeamMemberResponse;
+import com.crowdfunding.backend.features.campaign.model.CampaignFilter;
 import com.crowdfunding.backend.features.campaign.service.CampaignService;
 import com.crowdfunding.backend.security.AuthUser;
 import jakarta.validation.Valid;
 import java.util.List;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -13,93 +24,121 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 public class CampaignController {
-    private final CampaignService service;
+    private final CampaignService campaignService;
 
-    public CampaignController(CampaignService service) {
-        this.service = service;
+    public CampaignController(CampaignService campaignService) {
+        this.campaignService = campaignService;
     }
 
     @GetMapping("/api/campaigns")
-    public PageResponse<Campaign> explore(@RequestParam(defaultValue="") String q,
-            @RequestParam(required = false) Integer categoryId, @RequestParam(required = false) Integer minProgress,
-            @RequestParam(required = false) Integer maxProgress, @RequestParam(required = false) Integer daysLeft,
-            @RequestParam(defaultValue="NEWEST") String sort, @RequestParam(defaultValue="0") int page,
-            @RequestParam(defaultValue="24") int size) {
-        return service.explore(new Filter(q, categoryId, minProgress, maxProgress, daysLeft, sort, page, size));
+    public PageResponse<CampaignResponse> explore(@RequestParam(defaultValue = "") String q,
+            @RequestParam(required = false) Integer categoryId,
+            @RequestParam(required = false) Integer minProgress,
+            @RequestParam(required = false) Integer maxProgress,
+            @RequestParam(required = false) Integer daysLeft,
+            @RequestParam(defaultValue = "NEWEST") String sort,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "24") int size) {
+        return campaignService.explore(new CampaignFilter(q, categoryId, minProgress, maxProgress,
+                daysLeft, sort, page, size));
     }
 
-    @GetMapping("/api/campaigns/{id}")
-    public Campaign detail(@PathVariable int id, @AuthenticationPrincipal AuthUser user) {
-        return service.detail(id, user);
+    @GetMapping("/api/campaigns/{campaignId}")
+    public CampaignResponse detail(@PathVariable int campaignId,
+            @AuthenticationPrincipal AuthUser user) {
+        return campaignService.detail(campaignId, user);
     }
 
     @GetMapping("/api/me/campaigns")
-    public List<Campaign> mine(@AuthenticationPrincipal AuthUser user) {
-        return service.mine(user.userId());
+    public List<CampaignResponse> mine(@AuthenticationPrincipal AuthUser user) {
+        return campaignService.mine(user.userId());
     }
 
     @PostMapping("/api/campaigns")
-    public int create(@AuthenticationPrincipal AuthUser user, @Valid @RequestBody Draft draft) {
-        return service.create(user.userId(), draft);
+    @ResponseStatus(HttpStatus.CREATED)
+    public CampaignCreatedResponse create(@AuthenticationPrincipal AuthUser user,
+            @Valid @RequestBody CampaignRequest draft) {
+        return new CampaignCreatedResponse(campaignService.create(user.userId(), draft));
     }
 
-    @PutMapping("/api/campaigns/{id}")
-    public void edit(@PathVariable int id, @AuthenticationPrincipal AuthUser user, @Valid @RequestBody Draft draft) {
-        service.edit(id, user.userId(), draft);
+    @PutMapping("/api/campaigns/{campaignId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void edit(@PathVariable int campaignId,
+            @AuthenticationPrincipal AuthUser user,
+            @Valid @RequestBody CampaignRequest draft) {
+        campaignService.edit(campaignId, user.userId(), draft);
     }
 
-    @PostMapping("/api/campaigns/{id}/submit")
-    public void submit(@PathVariable int id, @AuthenticationPrincipal AuthUser user) {
-        service.submit(id, user.userId());
+    @PostMapping("/api/campaigns/{campaignId}/submit")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void submit(@PathVariable int campaignId,
+            @AuthenticationPrincipal AuthUser user) {
+        campaignService.submit(campaignId, user.userId());
     }
 
     @GetMapping("/api/admin/campaigns")
-    public List<Campaign> queue() {
-        return service.queue();
+    public List<CampaignResponse> queue() {
+        return campaignService.queue();
     }
 
-    @PostMapping("/api/admin/campaigns/{id}/review")
-    public void review(@PathVariable int id, @AuthenticationPrincipal AuthUser user, @Valid @RequestBody Review request) {
-        service.review(id, user.userId(), request);
+    @PostMapping("/api/admin/campaigns/{campaignId}/review")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void review(@PathVariable int campaignId,
+            @AuthenticationPrincipal AuthUser user,
+            @Valid @RequestBody ReviewRequest request) {
+        campaignService.review(campaignId, user.userId(), request);
     }
 
-    @PostMapping("/api/campaigns/{id}/invitations/{member}")
-    public void invite(@PathVariable int id, @AuthenticationPrincipal AuthUser user, @PathVariable int member,
+    @PostMapping("/api/campaigns/{campaignId}/invitations/{memberId}")
+    @ResponseStatus(HttpStatus.CREATED)
+    public InvitationResponse invite(@PathVariable int campaignId,
+            @AuthenticationPrincipal AuthUser user,
+            @PathVariable int memberId,
             @RequestParam String role) {
-        service.invite(id, user.userId(), member, role);
+        return campaignService.invite(campaignId, user.userId(), memberId, role);
     }
 
     @GetMapping("/api/me/invitations")
-    public List<Invite> invitations(@AuthenticationPrincipal AuthUser user) {
-        return service.invitations(user.userId());
+    public List<InvitationResponse> invitations(@AuthenticationPrincipal AuthUser user) {
+        return campaignService.invitations(user.userId());
     }
 
-    @PutMapping("/api/me/invitations/{id}")
-    public void respond(@PathVariable int id, @AuthenticationPrincipal AuthUser user, @RequestParam boolean accept) {
-        service.respond(id, user.userId(), accept);
+    @PutMapping("/api/me/invitations/{campaignId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void respond(@PathVariable int campaignId,
+            @AuthenticationPrincipal AuthUser user,
+            @RequestParam boolean accept) {
+        campaignService.respond(campaignId, user.userId(), accept);
     }
 
-    @GetMapping("/api/campaigns/{id}/goals")
-    public List<Goal> goals(@PathVariable int id, @AuthenticationPrincipal AuthUser user) {
-        return service.goals(id, user);
+    @GetMapping("/api/campaigns/{campaignId}/goals")
+    public List<StretchGoalResponse> goals(@PathVariable int campaignId,
+            @AuthenticationPrincipal AuthUser user) {
+        return campaignService.goals(campaignId, user);
     }
 
-    @PostMapping("/api/campaigns/{id}/goals")
-    public void goal(@PathVariable int id, @AuthenticationPrincipal AuthUser user, @Valid @RequestBody GoalRequest goal) {
-        service.addGoal(id, user.userId(), goal);
+    @PostMapping("/api/campaigns/{campaignId}/goals")
+    @ResponseStatus(HttpStatus.CREATED)
+    public GoalCreatedResponse goal(@PathVariable int campaignId,
+            @AuthenticationPrincipal AuthUser user,
+            @Valid @RequestBody StretchGoalRequest goal) {
+        return new GoalCreatedResponse(campaignService.addGoal(campaignId, user.userId(), goal));
     }
 
-    @GetMapping("/api/campaigns/{id}/team")
-    public List<Team> team(@PathVariable int id, @AuthenticationPrincipal AuthUser user) {
-        return service.team(id, user);
+    @GetMapping("/api/campaigns/{campaignId}/team")
+    public List<TeamMemberResponse> team(@PathVariable int campaignId,
+            @AuthenticationPrincipal AuthUser user) {
+        return campaignService.team(campaignId, user);
     }
 
-    @GetMapping("/api/campaigns/{id}/eligibility")
-    public Eligibility eligibility(@PathVariable int id, @AuthenticationPrincipal AuthUser user) {
-        return service.eligibility(id, user);
+    @GetMapping("/api/campaigns/{campaignId}/eligibility")
+    public EligibilityResponse eligibility(@PathVariable int campaignId,
+            @AuthenticationPrincipal AuthUser user) {
+        return campaignService.eligibility(campaignId, user);
     }
 }

@@ -3,7 +3,16 @@ package com.crowdfunding.backend.features.campaign.repository;
 import com.crowdfunding.backend.common.exception.ConflictException;
 import com.crowdfunding.backend.common.exception.NotFoundException;
 import com.crowdfunding.backend.common.response.PageResponse;
-import com.crowdfunding.backend.features.campaign.dto.CampaignData.*;
+import com.crowdfunding.backend.features.campaign.dto.request.CampaignRequest;
+import com.crowdfunding.backend.features.campaign.dto.request.ReviewRequest;
+import com.crowdfunding.backend.features.campaign.dto.request.StretchGoalRequest;
+import com.crowdfunding.backend.features.campaign.dto.response.CampaignResponse;
+import com.crowdfunding.backend.features.campaign.dto.response.EligibilityResponse;
+import com.crowdfunding.backend.features.campaign.dto.response.InvitationResponse;
+import com.crowdfunding.backend.features.campaign.dto.response.StretchGoalResponse;
+import com.crowdfunding.backend.features.campaign.dto.response.TeamMemberResponse;
+import com.crowdfunding.backend.features.campaign.model.CampaignAccess;
+import com.crowdfunding.backend.features.campaign.model.CampaignFilter;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
@@ -14,233 +23,321 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public class CampaignRepository {
-    private final NamedParameterJdbcTemplate db;
+    private static final RowMapper<CampaignResponse> CAMPAIGN_MAPPER = (rs, rowNum) -> new CampaignResponse(
+            rs.getInt("campaign_id"), rs.getInt("creator_id"), rs.getInt("category_id"),
+            rs.getString("title"), rs.getString("description"), rs.getBigDecimal("funding_goal"),
+            rs.getString("status"), rs.getObject("deadline", OffsetDateTime.class),
+            rs.getBigDecimal("current_amount"), rs.getLong("backer_count"),
+            rs.getInt("progress_pct"), rs.getObject("days_left", Integer.class), rs.getString("category_name"),
+            rs.getString("parent_category"), rs.getString("creator_name"), rs.getString("bio"),
+            rs.getLong("campaign_count"), rs.getString("rejection_reason"));
+    private static final RowMapper<CampaignAccess> ACCESS_MAPPER = (rs, rowNum) -> new CampaignAccess(
+            rs.getInt("creator_id"), rs.getString("status"), rs.getBoolean("is_manager"), rs.getBoolean("is_team"));
+    private static final RowMapper<InvitationResponse> INVITATION_MAPPER = (rs, rowNum) -> new InvitationResponse(
+            rs.getInt("campaign_id"), rs.getString("title"), rs.getInt("member_id"),
+            rs.getString("role"), rs.getString("status"));
+    private static final RowMapper<StretchGoalResponse> GOAL_MAPPER = (rs, rowNum) -> new StretchGoalResponse(
+            rs.getInt("goal_no"), rs.getString("description"), rs.getBigDecimal("target_amount"),
+            rs.getObject("unlocked_at", OffsetDateTime.class), rs.getString("state"), rs.getBigDecimal("amount_to_go"));
+    private static final RowMapper<TeamMemberResponse> TEAM_MAPPER = (rs, rowNum) -> new TeamMemberResponse(
+            rs.getInt("user_id"), rs.getString("full_name"), rs.getString("role"),
+            rs.getObject("joined_date", OffsetDateTime.class));
+    private static final RowMapper<EligibilityResponse> ELIGIBILITY_MAPPER = (rs, rowNum) ->
+            new EligibilityResponse(rs.getBoolean("campaign_is_live"), rs.getBoolean("not_owner_or_team"));
 
-    public CampaignRepository(NamedParameterJdbcTemplate db) {
-        this.db = db;
+    private final NamedParameterJdbcTemplate jdbc;
+
+    public CampaignRepository(NamedParameterJdbcTemplate jdbc) {
+        this.jdbc = jdbc;
     }
 
-    private static final RowMapper<Campaign> ROW = (r, n) -> new Campaign(
-            r.getInt("campaign_id"), r.getInt("creator_id"), r.getInt("category_id"),
-            r.getString("title"), r.getString("description"), r.getBigDecimal("funding_goal"),
-            r.getString("status"), r.getObject("deadline", OffsetDateTime.class),
-            r.getBigDecimal("current_amount"), r.getLong("backer_count"),
-            r.getInt("progress_pct"), r.getObject("days_left", Integer.class), r.getString("category_name"),
-            r.getString("parent_category"), r.getString("creator_name"), r.getString("bio"), r.getLong("campaign_count"),
-            r.getString("rejection_reason"));
-    private static final RowMapper<Access> ACCESS = (r, n) -> new Access(
-            r.getInt(1), r.getString(2), r.getBoolean(3), r.getBoolean(4));
-    private static final RowMapper<Invite> INVITE = (r, n) -> new Invite(
-            r.getInt(1), r.getInt(2), r.getString(3), r.getString(4));
-    private static final RowMapper<Goal> GOAL = (r, n) -> new Goal(
-            r.getInt(1), r.getString(2), r.getBigDecimal(3), r.getObject(4, OffsetDateTime.class), r.getString(5), r.getBigDecimal(6));
-
-    public Access access(int id, int uid, boolean lock) {
-        if (lock) db.queryForList("""
-                SELECT campaign_id FROM Campaign WHERE campaign_id=:id FOR UPDATE
-                """,
-                Map.of("id", id), Integer.class);
-        return db.query("""
-                SELECT c.creator_id,c.status,t.role='MANAGER',t.member_id IS NOT NULL
-                FROM Campaign c LEFT JOIN TeamMember t ON t.campaign_id=c.campaign_id AND t.member_id=:uid
-                WHERE c.campaign_id=:id
-                """, Map.of("id", id,"uid", uid), ACCESS).stream().findFirst()
-                .orElseThrow(() -> new NotFoundException("Campaign not found"));
+    public CampaignAccess access(int campaignId, int userId, boolean lock) {
+        if (lock) {
+            jdbc.queryForList("""
+                    SELECT campaign_id FROM Campaign WHERE campaign_id = :campaignId FOR UPDATE
+                    """, Map.of("campaignId", campaignId), Integer.class);
+        }
+        return jdbc.query("""
+                SELECT c.creator_id, c.status, t.role = 'MANAGER' AS is_manager,
+                       t.member_id IS NOT NULL AS is_team
+                FROM Campaign c
+                LEFT JOIN TeamMember t ON t.campaign_id = c.campaign_id AND t.member_id = :userId
+                WHERE c.campaign_id = :campaignId
+                """, Map.of("campaignId", campaignId, "userId", userId), ACCESS_MAPPER)
+                .stream().findFirst().orElseThrow(() -> new NotFoundException("CAMPAIGN_NOT_FOUND", "Campaign not found"));
     }
 
     // B2 and B3 share the same filter, including the descendants of the chosen category.
-    public PageResponse<Campaign> explore(Filter f) {
-        var args = Map.of("category", Objects.requireNonNullElse(f.categoryId(), 0),
-                "min", Objects.requireNonNullElse(f.minProgress(), 0),
-                "max", Objects.requireNonNullElse(f.maxProgress(), Integer.MAX_VALUE),
-                "days", Objects.requireNonNullElse(f.daysLeft(), Integer.MAX_VALUE),
-                "q", f.q(),"sort", f.sort(),"size", f.size(),"offset", (long)f.page()*f.size());
-        var rows = db.query("""
+    public PageResponse<CampaignResponse> explore(CampaignFilter filter) {
+        var params = Map.of("category", Objects.requireNonNullElse(filter.categoryId(), 0),
+                "min", Objects.requireNonNullElse(filter.minProgress(), 0),
+                "max", Objects.requireNonNullElse(filter.maxProgress(), Integer.MAX_VALUE),
+                "days", Objects.requireNonNullElse(filter.daysLeft(), Integer.MAX_VALUE),
+                "q", filter.q(), "sort", filter.sort(), "size", filter.size(), "offset", (long) filter.page() * filter.size());
+        var rows = jdbc.query("""
                 WITH RECURSIVE selected AS (
                     SELECT category_id FROM Category WHERE category_id = :category
                     UNION ALL
                     SELECT child.category_id FROM Category child
                     JOIN selected parent ON child.parent_category_id = parent.category_id
                 )
-                SELECT l.*, 'LIVE' AS status, CAST(NULL AS text) AS rejection_reason, parent.name AS parent_category, cr.bio,
-                (SELECT count(*) FROM Campaign x WHERE x.creator_id=l.creator_id
-                AND x.status IN ('LIVE','SUCCESSFUL','FAILED')) AS campaign_count
-                FROM LiveCampaignCard l JOIN Category cat USING(category_id)
-                LEFT JOIN Category parent ON parent.category_id=cat.parent_category_id
-                JOIN Creator cr ON cr.user_id=l.creator_id
-                WHERE (:category=0 OR l.category_id IN (SELECT category_id FROM selected))
-                AND l.progress_pct BETWEEN :min AND :max AND l.days_left<=:days
-                AND (l.title ILIKE '%' || :q || '%' OR l.description ILIKE '%' || :q || '%')
-                ORDER BY CASE WHEN :sort='NEWEST' THEN l.start_date END DESC,
-                CASE WHEN :sort='ENDING_SOON' THEN l.deadline END,
-                CASE WHEN :sort='MOST_FUNDED' THEN l.progress_pct END DESC,
-                CASE WHEN :sort='MOST_FUNDED' THEN l.current_amount END DESC,l.campaign_id
+                SELECT l.campaign_id, l.creator_id, l.category_id, l.title, l.description,
+                       l.funding_goal, 'LIVE' AS status, l.deadline, l.current_amount, l.backer_count,
+                       l.progress_pct, l.days_left, l.category_name, parent.name AS parent_category,
+                       l.creator_name, cr.bio, CAST(NULL AS text) AS rejection_reason,
+                       (SELECT COUNT(*)
+                        FROM Campaign x
+                        WHERE x.creator_id = l.creator_id
+                          AND x.status IN ('LIVE', 'SUCCESSFUL', 'FAILED')) AS campaign_count
+                FROM LiveCampaignCard l
+                JOIN Category cat USING (category_id)
+                LEFT JOIN Category parent ON parent.category_id = cat.parent_category_id
+                JOIN Creator cr ON cr.user_id = l.creator_id
+                WHERE (:category = 0 OR l.category_id IN (SELECT category_id FROM selected))
+                  AND l.progress_pct BETWEEN :min AND :max
+                  AND l.days_left <= :days
+                  AND (l.title ILIKE '%' || :q || '%' OR l.description ILIKE '%' || :q || '%')
+                ORDER BY CASE WHEN :sort = 'NEWEST' THEN l.start_date END DESC,
+                         CASE WHEN :sort = 'ENDING_SOON' THEN l.deadline END,
+                         CASE WHEN :sort = 'MOST_FUNDED' THEN l.progress_pct END DESC,
+                         CASE WHEN :sort = 'MOST_FUNDED' THEN l.current_amount END DESC, l.campaign_id
                 LIMIT :size OFFSET :offset
-                """, args, ROW);
-        long total = db.queryForObject("""
+                """, params, CAMPAIGN_MAPPER);
+        long total = jdbc.queryForObject("""
                 WITH RECURSIVE selected AS (
                     SELECT category_id FROM Category WHERE category_id = :category
                     UNION ALL
                     SELECT child.category_id FROM Category child
                     JOIN selected parent ON child.parent_category_id = parent.category_id
                 )
-                SELECT count(*) FROM LiveCampaignCard l
-                WHERE (:category=0 OR l.category_id IN (SELECT category_id FROM selected))
-                AND l.progress_pct BETWEEN :min AND :max AND l.days_left<=:days
-                AND (l.title ILIKE '%' || :q || '%' OR l.description ILIKE '%' || :q || '%')
-                """, args, Long.class);
-        return PageResponse.of(rows, f.page(), f.size(), total);
+                SELECT COUNT(*)
+                FROM LiveCampaignCard l
+                WHERE (:category = 0 OR l.category_id IN (SELECT category_id FROM selected))
+                  AND l.progress_pct BETWEEN :min AND :max
+                  AND l.days_left <= :days
+                  AND (l.title ILIKE '%' || :q || '%' OR l.description ILIKE '%' || :q || '%')
+                """, params, Long.class);
+        return PageResponse.of(rows, filter.page(), filter.size(), total);
     }
 
-    public List<Campaign> list(int uid, int id, boolean review) {
-        return db.query("""
-                SELECT c.*,p.*,CASE WHEN c.status='REJECTED' THEN c.reason END AS rejection_reason,
-                cat.name AS category_name,parent.name AS parent_category,
-                u.user_name AS creator_name,cr.bio,(SELECT count(*) FROM Campaign x WHERE x.creator_id=c.creator_id
-                AND x.status IN ('LIVE','SUCCESSFUL','FAILED')) AS campaign_count
-                FROM Campaign c JOIN CampaignProgress p USING(campaign_id)
-                JOIN Category cat USING(category_id) LEFT JOIN Category parent ON parent.category_id=cat.parent_category_id
-                JOIN Creator cr ON cr.user_id=c.creator_id JOIN Users u ON u.user_id=c.creator_id
-                WHERE (:id>0 AND c.campaign_id=:id)
-                OR (:review AND c.status='PENDING_REVIEW')
-                OR (:uid>0 AND (creator_id=:uid OR EXISTS (SELECT 1 FROM TeamMember t
-                    WHERE t.campaign_id=c.campaign_id AND member_id=:uid)))
+    // C1, C2. Campaign header and creator card for detail, dashboard and review queue.
+    public List<CampaignResponse> list(int userId, int campaignId, boolean review) {
+        return jdbc.query("""
+                SELECT c.campaign_id, c.creator_id, c.category_id, c.title, c.description,
+                       c.funding_goal, c.status, c.deadline, p.current_amount, p.backer_count,
+                       p.progress_pct, p.days_left, cat.name AS category_name, parent.name AS parent_category,
+                       u.user_name AS creator_name, cr.bio,
+                       CASE WHEN c.status = 'REJECTED' THEN c.reason END AS rejection_reason,
+                       (SELECT COUNT(*)
+                        FROM Campaign x
+                        WHERE x.creator_id = c.creator_id
+                          AND x.status IN ('LIVE', 'SUCCESSFUL', 'FAILED')) AS campaign_count
+                FROM Campaign c
+                JOIN CampaignProgress p USING (campaign_id)
+                JOIN Category cat USING (category_id)
+                LEFT JOIN Category parent ON parent.category_id = cat.parent_category_id
+                JOIN Creator cr ON cr.user_id = c.creator_id
+                JOIN Users u ON u.user_id = c.creator_id
+                WHERE (:campaignId > 0 AND c.campaign_id = :campaignId)
+                   OR (:review AND c.status = 'PENDING_REVIEW')
+                   OR (:userId > 0 AND (c.creator_id = :userId OR EXISTS (
+                       SELECT 1 FROM TeamMember t
+                       WHERE t.campaign_id = c.campaign_id AND t.member_id = :userId
+                   )))
                 ORDER BY c.created_at DESC
-                """, Map.of("id", id,"uid", uid,"review", review), ROW);
+                """, Map.of("campaignId", campaignId, "userId", userId, "review", review), CAMPAIGN_MAPPER);
     }
 
-    public int save(int uid, int id, Draft d) {
-        var args = Map.of("uid", uid,"id", id,"title", d.title(),"description", d.description(),
-                "goal", d.fundingGoal(),"category", d.categoryId(),"deadline", d.deadline());
-        if (id == 0) return db.queryForObject("""
-                INSERT INTO Campaign(creator_id,category_id,title,description,funding_goal,deadline)
-                VALUES(:uid,:category,:title,:description,:goal,:deadline) RETURNING campaign_id
-                """, args, Integer.class);
-        db.update("""
-                UPDATE Campaign SET title=:title,description=:description,category_id=:category,
-                funding_goal=:goal,deadline=:deadline,status='DRAFT',decision=NULL,admin_id=NULL,review_date=NULL,reason=NULL
-                WHERE campaign_id=:id
-                """, args);
-        return id;
+    public int save(int userId, int campaignId, CampaignRequest draft) {
+        var params = Map.of("userId", userId, "campaignId", campaignId, "title", draft.title(),
+                "description", draft.description(), "goal", draft.fundingGoal(),
+                "categoryId", draft.categoryId(), "deadline", draft.deadline());
+        if (campaignId == 0) {
+            return jdbc.queryForObject("""
+                    INSERT INTO Campaign (creator_id, category_id, title, description, funding_goal, deadline)
+                    VALUES (:userId, :categoryId, :title, :description, :goal, :deadline)
+                    RETURNING campaign_id
+                    """, params, Integer.class);
+        }
+        jdbc.update("""
+                UPDATE Campaign
+                SET title = :title, description = :description, category_id = :categoryId,
+                    funding_goal = :goal, deadline = :deadline, status = 'DRAFT',
+                    decision = NULL, admin_id = NULL, review_date = NULL, reason = NULL
+                WHERE campaign_id = :campaignId
+                """, params);
+        return campaignId;
     }
 
-    public void submit(int id) {
-        if (db.update("""
-                UPDATE Campaign SET status='PENDING_REVIEW',decision=NULL,admin_id=NULL,
-                    review_date=NULL,reason=NULL WHERE campaign_id=:id
-                AND deadline>CURRENT_TIMESTAMP AND deadline<=CURRENT_TIMESTAMP+INTERVAL '60 days'
-                AND EXISTS (SELECT 1 FROM RewardTier WHERE campaign_id=:id)
-                AND NOT EXISTS (SELECT 1 FROM StretchGoal WHERE campaign_id=:id AND target_amount<=funding_goal)
-                """,
-                Map.of("id", id)) == 0) throw new ConflictException("Check deadline, tiers and stretch goals");
+    // K1. Review requires a valid funding window and at least one reward tier.
+    public void submit(int campaignId) {
+        int updated = jdbc.update("""
+                UPDATE Campaign
+                SET status = 'PENDING_REVIEW', decision = NULL, admin_id = NULL, review_date = NULL, reason = NULL
+                WHERE campaign_id = :campaignId
+                  AND deadline > CURRENT_TIMESTAMP AND deadline <= CURRENT_TIMESTAMP + INTERVAL '60 days'
+                  AND EXISTS (SELECT 1 FROM RewardTier WHERE campaign_id = :campaignId)
+                  AND NOT EXISTS (SELECT 1 FROM StretchGoal
+                                  WHERE campaign_id = :campaignId AND target_amount <= funding_goal)
+                """, Map.of("campaignId", campaignId));
+        if (updated == 0) {
+            throw new ConflictException("CAMPAIGN_NOT_READY", "Check deadline, tiers and stretch goals");
+        }
     }
 
-    public void review(int id, int uid, Review d) {
-        if (db.update("""
-                UPDATE Campaign SET admin_id=:uid,review_date=CURRENT_TIMESTAMP,
-                decision=CASE WHEN :ok THEN 'APPROVED' ELSE 'REJECTED' END,reason=NULLIF(:reason,''),
-                status=CASE WHEN :ok THEN 'LIVE' ELSE 'REJECTED' END,
-                start_date=CASE WHEN :ok THEN CURRENT_TIMESTAMP END
-                WHERE campaign_id=:id AND (NOT :ok OR deadline>CURRENT_TIMESTAMP)
-                """,
-                Map.of("id", id,"uid", uid,"ok", d.approve(),"reason", Objects.toString(d.reason(),""))) == 0)
-            throw new ConflictException("Deadline passed");
+    // K1 and T2. The transition to LIVE triggers follower notifications.
+    public void review(int campaignId, int adminId, ReviewRequest request) {
+        int updated = jdbc.update("""
+                UPDATE Campaign
+                SET admin_id = :adminId, review_date = CURRENT_TIMESTAMP,
+                    decision = CASE WHEN :approved THEN 'APPROVED' ELSE 'REJECTED' END,
+                    reason = NULLIF(:reason, ''),
+                    status = CASE WHEN :approved THEN 'LIVE' ELSE 'REJECTED' END,
+                    start_date = CASE WHEN :approved THEN CURRENT_TIMESTAMP END
+                WHERE campaign_id = :campaignId AND (NOT :approved OR deadline > CURRENT_TIMESTAMP)
+                """, Map.of("campaignId", campaignId, "adminId", adminId, "approved", request.approve(),
+                        "reason", Objects.toString(request.reason(), "")));
+        if (updated == 0) {
+            throw new ConflictException("CAMPAIGN_EXPIRED", "The campaign deadline has passed");
+        }
     }
 
-    public void transition(int id, String status) {
-        if (db.update("""
-                UPDATE Campaign c SET status=:status FROM CampaignProgress p
-                WHERE c.campaign_id=:id AND c.campaign_id=p.campaign_id AND c.status='LIVE'
-                AND (:status='SUSPENDED' OR (deadline<=CURRENT_TIMESTAMP AND
-                    :status=CASE WHEN current_amount>=funding_goal THEN 'SUCCESSFUL' ELSE 'FAILED' END))
-                """,
-                Map.of("id", id,"status", status)) == 0) throw new ConflictException("Invalid transition");
+    // DL3, DL4 and suspension. Update only a live campaign, once.
+    public void transition(int campaignId, String status) {
+        int updated = jdbc.update("""
+                UPDATE Campaign c SET status = :status
+                FROM CampaignProgress p
+                WHERE c.campaign_id = :campaignId AND c.campaign_id = p.campaign_id
+                  AND c.status = 'LIVE'
+                  AND (:status = 'SUSPENDED' OR (c.deadline <= CURRENT_TIMESTAMP
+                       AND :status = CASE WHEN p.current_amount >= c.funding_goal THEN 'SUCCESSFUL' ELSE 'FAILED' END))
+                """, Map.of("campaignId", campaignId, "status", status));
+        if (updated == 0) {
+            throw new ConflictException("INVALID_CAMPAIGN_TRANSITION", "Invalid campaign transition");
+        }
     }
 
-    public void invite(int id, int uid, String role) {
-        if (db.update("""
-                INSERT INTO TeamInvitation(campaign_id,member_id,role)
-                SELECT :id,:uid,:role WHERE NOT EXISTS
-                (SELECT 1 FROM TeamMember WHERE campaign_id=:id AND member_id=:uid)
-                ON CONFLICT(campaign_id,member_id) DO UPDATE SET role=:role,status='PENDING',invited_at=CURRENT_TIMESTAMP
-                WHERE TeamInvitation.status='DECLINED'
-                """, Map.of("id", id,"uid", uid,"role", role)) == 0)
-            throw new ConflictException("Already invited or on the team");
+    public boolean memberExists(int memberId) {
+        return !jdbc.queryForList("""
+                SELECT user_id FROM Member WHERE user_id = :memberId FOR KEY SHARE
+                """, Map.of("memberId", memberId), Integer.class).isEmpty();
     }
 
-    public List<Invite> invitations(int uid) {
-        return db.query("""
-                SELECT campaign_id,member_id,role,status FROM TeamInvitation
-                WHERE member_id=:uid AND status='PENDING' ORDER BY invited_at DESC
-                """, Map.of("uid", uid), INVITE);
+    public InvitationResponse invite(int campaignId, int memberId, String role) {
+        return jdbc.query("""
+                WITH invitation AS (
+                    INSERT INTO TeamInvitation (campaign_id, member_id, role)
+                    SELECT :campaignId, :memberId, :role
+                    WHERE NOT EXISTS (SELECT 1 FROM TeamMember
+                                      WHERE campaign_id = :campaignId AND member_id = :memberId)
+                    ON CONFLICT (campaign_id, member_id) DO UPDATE
+                    SET role = :role, status = 'PENDING', invited_at = CURRENT_TIMESTAMP
+                    WHERE TeamInvitation.status = 'DECLINED'
+                    RETURNING campaign_id, member_id, role, status
+                )
+                SELECT i.campaign_id, c.title, i.member_id, i.role, i.status
+                FROM invitation i JOIN Campaign c USING (campaign_id)
+                """, Map.of("campaignId", campaignId, "memberId", memberId, "role", role), INVITATION_MAPPER)
+                .stream().findFirst().orElseThrow(() -> new ConflictException(
+                        "TEAM_INVITATION_EXISTS", "Already invited or on the team"));
     }
 
-    public void respond(int id, int uid, boolean accept) {
-        var args = Map.of("id", id,"uid", uid,"status", accept?"ACCEPTED":"DECLINED");
-        if (db.update("""
-                UPDATE TeamInvitation SET status=:status
-                WHERE campaign_id=:id AND member_id=:uid AND status='PENDING'
-                """, args) == 0)
-            throw new NotFoundException("No pending invitation");
-        if (accept && db.update("""
-                INSERT INTO TeamMember(campaign_id,member_id,role)
-                SELECT campaign_id,member_id,role FROM TeamInvitation WHERE campaign_id=:id AND member_id=:uid
-                AND NOT EXISTS (SELECT 1 FROM Pledge WHERE campaign_id=:id AND backer_id=:uid)
-                """, args) == 0)
-            throw new ConflictException("Backers cannot join their campaign team");
+    // Expose the title only to the invitee without granting access to draft details.
+    public List<InvitationResponse> invitations(int memberId) {
+        return jdbc.query("""
+                SELECT i.campaign_id, c.title, i.member_id, i.role, i.status
+                FROM TeamInvitation i JOIN Campaign c USING (campaign_id)
+                WHERE i.member_id = :memberId AND i.status = 'PENDING'
+                ORDER BY i.invited_at DESC, i.campaign_id
+                """, Map.of("memberId", memberId), INVITATION_MAPPER);
     }
 
-    public List<Goal> goals(int id) {
-        return db.query("""
-                SELECT goal_no,description,target_amount,unlocked_at,
-                CASE WHEN unlocked_at IS NOT NULL THEN 'UNLOCKED'
-                     WHEN target_amount=MIN(target_amount) FILTER(WHERE unlocked_at IS NULL) OVER() THEN 'NEXT'
-                     ELSE 'LOCKED' END,
-                CASE WHEN unlocked_at IS NULL THEN target_amount-current_amount END
-                FROM StretchGoal JOIN CampaignProgress USING(campaign_id)
-                WHERE campaign_id=:id ORDER BY target_amount
-                """, Map.of("id", id), GOAL);
+    public void respond(int campaignId, int memberId, boolean accept) {
+        var params = Map.of("campaignId", campaignId, "memberId", memberId, "status", accept ? "ACCEPTED" : "DECLINED");
+        int updated = jdbc.update("""
+                UPDATE TeamInvitation SET status = :status
+                WHERE campaign_id = :campaignId AND member_id = :memberId AND status = 'PENDING'
+                """, params);
+        if (updated == 0) {
+            throw new NotFoundException("INVITATION_NOT_FOUND", "No pending invitation");
+        }
+        if (!accept) {
+            return;
+        }
+        int joined = jdbc.update("""
+                INSERT INTO TeamMember (campaign_id, member_id, role)
+                SELECT campaign_id, member_id, role FROM TeamInvitation
+                WHERE campaign_id = :campaignId AND member_id = :memberId
+                  AND NOT EXISTS (SELECT 1 FROM Pledge WHERE campaign_id = :campaignId AND backer_id = :memberId)
+                """, params);
+        if (joined == 0) {
+            throw new ConflictException("BACKER_ON_TEAM", "Backers cannot join their campaign team");
+        }
     }
 
-    public void addGoal(int id, GoalRequest d) {
-        if (db.update("""
-                INSERT INTO StretchGoal(campaign_id,goal_no,description,target_amount)
-                SELECT :id,1+COALESCE((SELECT MAX(goal_no) FROM StretchGoal WHERE campaign_id=:id),0),:description,:amount
-                FROM Campaign WHERE campaign_id=:id AND funding_goal<:amount
-                """,
-                Map.of("id", id,"amount", d.targetAmount(),"description", d.description())) == 0)
-            throw new ConflictException("Stretch goal must exceed funding goal");
+    // C3. The lowest pending target is NEXT.
+    public List<StretchGoalResponse> goals(int campaignId) {
+        return jdbc.query("""
+                SELECT goal_no, description, target_amount, unlocked_at,
+                       CASE WHEN unlocked_at IS NOT NULL THEN 'UNLOCKED'
+                            WHEN target_amount = MIN(target_amount) FILTER (WHERE unlocked_at IS NULL) OVER ()
+                            THEN 'NEXT' ELSE 'LOCKED' END AS state,
+                       CASE WHEN unlocked_at IS NULL THEN target_amount - current_amount END AS amount_to_go
+                FROM StretchGoal JOIN CampaignProgress USING (campaign_id)
+                WHERE campaign_id = :campaignId
+                ORDER BY target_amount
+                """, Map.of("campaignId", campaignId), GOAL_MAPPER);
     }
 
-    public void unlock(int id) {
-        db.update("""
-                UPDATE StretchGoal s SET unlocked_at=CURRENT_TIMESTAMP FROM CampaignProgress p
-                WHERE s.campaign_id=:id AND s.campaign_id=p.campaign_id AND unlocked_at IS NULL
-                AND target_amount<=current_amount
-                """, Map.of("id", id));
+    public int addGoal(int campaignId, StretchGoalRequest goal) {
+        return jdbc.queryForList("""
+                INSERT INTO StretchGoal (campaign_id, goal_no, description, target_amount)
+                SELECT :campaignId, COALESCE((SELECT MAX(goal_no) FROM StretchGoal
+                                              WHERE campaign_id = :campaignId), 0) + 1, :description, :amount
+                FROM Campaign WHERE campaign_id = :campaignId AND funding_goal < :amount
+                RETURNING goal_no
+                """, Map.of("campaignId", campaignId, "amount", goal.targetAmount(),
+                        "description", goal.description()), Integer.class)
+                .stream().findFirst().orElseThrow(() -> new ConflictException(
+                        "INVALID_STRETCH_GOAL", "Stretch goal must exceed funding goal"));
     }
 
-    private static final RowMapper<Team> TEAM = (r, n) -> new Team(r.getInt(1), r.getString(2),
-            r.getString(3), r.getObject(4, OffsetDateTime.class));
-    private static final RowMapper<Eligibility> CHECK = (r, n) -> new Eligibility(r.getBoolean(1), r.getBoolean(2));
+    // P2 step 4. Never count refunded pledges or re-stamp an unlocked goal.
+    public void unlock(int campaignId) {
+        jdbc.update("""
+                UPDATE StretchGoal SET unlocked_at = CURRENT_TIMESTAMP
+                WHERE campaign_id = :campaignId AND unlocked_at IS NULL
+                  AND target_amount <= (SELECT COALESCE(SUM(amount), 0) FROM Pledge
+                                        WHERE campaign_id = :campaignId AND status IN ('HELD', 'CAPTURED'))
+                """, Map.of("campaignId", campaignId));
+    }
 
-    public List<Team> team(int id) {
-        return db.query("""
-                SELECT * FROM (
-                    SELECT user_id,full_name,'OWNER' AS role,c.created_at AS joined_date
-                    FROM Campaign c JOIN Users ON user_id=creator_id WHERE campaign_id=:id
+    // C4. The campaign owner is listed first.
+    public List<TeamMemberResponse> team(int campaignId) {
+        return jdbc.query("""
+                SELECT user_id, full_name, role, joined_date FROM (
+                    SELECT user_id, full_name, 'OWNER' AS role, c.created_at AS joined_date
+                    FROM Campaign c
+                    JOIN Users ON user_id = creator_id
+                    WHERE campaign_id = :campaignId
                     UNION ALL
-                    SELECT user_id,full_name,role,joined_date FROM TeamMember JOIN Users ON user_id=member_id
-                    WHERE campaign_id=:id
-                ) t ORDER BY role='OWNER' DESC,joined_date
-                """, Map.of("id", id), TEAM);
+                    SELECT user_id, full_name, role, joined_date
+                    FROM TeamMember
+                    JOIN Users ON user_id = member_id
+                    WHERE campaign_id = :campaignId
+                ) AS team
+                ORDER BY role = 'OWNER' DESC, joined_date, user_id
+                """, Map.of("campaignId", campaignId), TEAM_MAPPER);
     }
 
-    public Eligibility eligibility(int id, int uid) {
-        return db.queryForObject("""
-                SELECT status='LIVE' AND deadline>CURRENT_TIMESTAMP,
-                    creator_id<>:uid AND NOT EXISTS(SELECT FROM TeamMember WHERE campaign_id=:id AND member_id=:uid)
-                FROM Campaign WHERE campaign_id=:id
-                """, Map.of("id", id,"uid", uid), CHECK);
+    // C7. BE3 must check again inside the pledge transaction.
+    public EligibilityResponse eligibility(int campaignId, int userId) {
+        return jdbc.queryForObject("""
+                SELECT status = 'LIVE' AND deadline > CURRENT_TIMESTAMP AS campaign_is_live,
+                       creator_id <> :userId AND NOT EXISTS (
+                           SELECT 1 FROM TeamMember WHERE campaign_id = :campaignId AND member_id = :userId
+                       ) AS not_owner_or_team
+                FROM Campaign WHERE campaign_id = :campaignId
+                """, Map.of("campaignId", campaignId, "userId", userId), ELIGIBILITY_MAPPER);
     }
 }

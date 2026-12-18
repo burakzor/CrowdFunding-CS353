@@ -1,7 +1,9 @@
 package com.crowdfunding.backend.features.follow.service;
 
 import com.crowdfunding.backend.common.exception.BadRequestException;
-import com.crowdfunding.backend.features.follow.dto.FollowData.*;
+import com.crowdfunding.backend.common.exception.NotFoundException;
+import com.crowdfunding.backend.features.follow.dto.response.CreatorProfileResponse;
+import com.crowdfunding.backend.features.follow.dto.response.FollowedCreatorResponse;
 import com.crowdfunding.backend.features.follow.repository.FollowRepository;
 import com.crowdfunding.backend.features.user.service.UserService;
 import java.util.List;
@@ -10,28 +12,38 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class FollowService {
-    private final FollowRepository repo;
-    private final UserService users;
+    private final FollowRepository followRepository;
+    private final UserService userService;
 
-    public FollowService(FollowRepository repo, UserService users) {
-        this.repo = repo;
-        this.users = users;
+    public FollowService(FollowRepository followRepository, UserService userService) {
+        this.followRepository = followRepository;
+        this.userService = userService;
     }
 
-    public List<Creator> following(int uid) {
-        return repo.following(uid);
-    }
-
-    @Transactional
-    public void follow(int uid, int id) {
-        users.requireActiveBacker(uid);
-        if (uid == id) throw new BadRequestException("Cannot follow yourself");
-        repo.follow(uid, id);
+    @Transactional(readOnly = true)
+    public List<FollowedCreatorResponse> following(int backerId) {
+        return followRepository.following(backerId);
     }
 
     @Transactional
-    public void remove(int uid, int id) { repo.remove(uid, id); }
-    public Profile profile(int id, int uid) {
-        return repo.profile(id, uid);
+    public void follow(int backerId, int creatorId) {
+        userService.requireActiveBacker(backerId);
+        if (!followRepository.creatorExists(creatorId)) {
+            throw new NotFoundException("CREATOR_NOT_FOUND", "Creator not found");
+        }
+        if (backerId == creatorId) {
+            throw new BadRequestException("SELF_FOLLOW", "Cannot follow yourself");
+        }
+        followRepository.follow(backerId, creatorId);
+    }
+
+    @Transactional
+    public void remove(int backerId, int creatorId) {
+        followRepository.remove(backerId, creatorId);
+    }
+
+    @Transactional(readOnly = true)
+    public CreatorProfileResponse profile(int creatorId, int viewerId) {
+        return followRepository.profile(creatorId, viewerId);
     }
 }
