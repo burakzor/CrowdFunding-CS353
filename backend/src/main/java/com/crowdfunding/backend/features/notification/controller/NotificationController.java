@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** The frontend polls unread-count (every 10 minutes, on page load and on tab focus). */
+/** The frontend polls unread-count (every 10 seconds, on page load and on tab focus). */
 @RestController
 @RequestMapping("/api/notifications")
 public class NotificationController {
