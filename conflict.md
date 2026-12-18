@@ -9,7 +9,6 @@ derlenmemesi ya da yanlış çalışmasıdır. Bu dosya o bağlantıları listel
 Durumlar:
 - **Var**: kod şu an bu branch'te mevcut.
 - **Merge bekliyor**: arkadaşımız yazdığını söyledi, bu branch'te henüz yok, imzası doğrulanmadı.
-- **Yazılacak**: henüz yazılmadı, adı değişebilir.
 
 Java yolları `backend/src/main/java/com/crowdfunding/backend/` altına,
 SQL yolları `backend/src/main/resources/db/` altına göredir.
@@ -33,6 +32,17 @@ SQL yolları `backend/src/main/resources/db/` altına göredir.
 `notifyBackers` yalnızca `HELD` pledge'lere bildirim gönderir. Bu yüzden pledge
 durumu değişmeden **önce** çağrılmalıdır.
 
+### Merge sonrası bağlanacak tek dosya: `features/pledge/service/CampaignGateway.java`
+
+Pledge modülü campaign metotlarını yalnızca bu dosyadan çağırır. Üç metodun içi
+merge sonrası gerçek çağrılarla değiştirilecek, başka dosya değişmeyecek:
+
+| `CampaignGateway` metodu | Çağıracağı kod | Merge öncesi davranış |
+|---|---|---|
+| `unlockStretchGoals` | campaign `unlockStretchGoals` | Log'a uyarı yazar, pledge normal kaydedilir |
+| `markSuccessful` | campaign `changeStatus` → `SUCCESSFUL` | Hata verir, deadline işlemi geri alınır, para hareket etmez |
+| `markFailed` | campaign `changeStatus` → `FAILED` | Aynı |
+
 ### Campaign metotları için merge sonrası kontrol
 - [ ] `changeStatus`, kampanya beklenen durumda (`LIVE`) değilse güncelleme yapmıyor ve bunu çağırana bildiriyor. Aksi hâlde ödeme iki kez yapılabilir.
 - [ ] İki metot da çağıranın transaction'ına katılıyor (`REQUIRES_NEW` değil).
@@ -43,11 +53,11 @@ durumu değişmeden **önce** çağrılmalıdır.
 | Dosya | Kısım | Kullanan | Durum |
 |---|---|---|---|
 | `features/wallet/service/WalletService.java` | `createWallet(memberId)` | `features/user/service/AuthService.java`, `register` | Var, imzası değişmemeli |
-| `features/pledge/service/PledgeReleaseService.java` | Pledge iade metodu | `campaign`: kampanyayı askıya alma | Yazılacak |
+| `features/pledge/service/PledgeReleaseService.java` | `releasePledges(campaignId, type, backerMessage)` | `campaign`: kampanyayı askıya alma | Var |
 
 Askıya alma sırası, tek transaction içinde:
 1. Kampanya durumu `SUSPENDED` yapılır.
-2. `PledgeReleaseService` çağrılır. Parayı iade eder, backer'lara bildirim gönderir, pledge'leri `REFUNDED` yapar.
+2. `releasePledges(campaignId, NotificationType.CAMPAIGN_SUSPENDED, mesaj)` çağrılır. Parayı iade eder, backer'lara bildirim gönderir, pledge'leri `REFUNDED` yapar.
 
 `PledgeReleaseService`, campaign servisini çağırmaz. Çağırırsa Spring'de döngüsel
 bağımlılık oluşur ve uygulama açılmaz.
@@ -76,5 +86,6 @@ BE3 bu dosyaları değiştirmeden kullanır. Yapıları değişirse BE3 sorgular
 
 ## Merge sonrası
 - [ ] `backend` klasöründe `.\mvnw.cmd compile` hatasız çalışıyor.
+- [ ] `CampaignGateway.java` gerçek campaign servisine bağlandı.
 - [ ] `changeStatus` ve `unlockStretchGoals` gerçek imzaları 1. tabloya yazıldı.
 - [ ] Pledge onayı, deadline işi ve askıya alma uçtan uca denendi.
