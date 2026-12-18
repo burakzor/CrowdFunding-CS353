@@ -1,26 +1,126 @@
 @import "tailwindcss";
 
+/*
+ * Seedline design tokens ("Evergreen & Amber").
+ * Evergreen carries trust and every primary action; Amber is reserved for
+ * urgency and highlights (deadlines, stretch goals, unread items).
+ * Use these through Tailwind utilities (bg-primary, text-ink, rounded-card …).
+ */
+@theme {
+  /* Fonts (variables are set by next/font in src/app/layout.tsx) */
+  --font-sans: var(--font-inter), system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: var(--font-space-grotesk), var(--font-inter), sans-serif;
+
+  /* Brand */
+  --color-primary: #0b6e5a; /* Evergreen: primary actions, progress, success */
+  --color-primary-dark: #084f41; /* hover / pressed */
+  --color-primary-tint: #e2f1ec; /* selected and active backgrounds */
+  --color-primary-wash: #f1f8f5; /* selected table rows / list items */
+  --color-primary-border: #b7dccf;
+  --color-primary-bright: #3fb894; /* progress on dark surfaces */
+  --color-amber: #f2a93b; /* highlights, stretch goals (fill only) */
+  --color-amber-text: #9a4d00; /* urgency text, ending soon */
+  --color-amber-tint: #fdf1dc;
+  --color-amber-border: #f2c77e;
+  --color-amber-ink: #4a3200; /* text on amber tint */
+  --color-attention: #e8890c; /* unread dot, suspended status */
+
+  /* Neutrals */
+  --color-ink: #0f1b2d; /* text, dark surfaces */
+  --color-ink-raised: #1e2d44; /* active item on dark surfaces */
+  --color-ink-line: #3a4a63; /* borders on dark surfaces */
+  --color-ink-muted: #c5ccd6; /* secondary text on dark surfaces */
+  --color-body: #3d4756; /* body copy */
+  --color-body-strong: #26313f; /* comment text */
+  --color-slate: #5a6472; /* secondary text, meta */
+  --color-placeholder: #7a8494;
+  --color-muted: #9aa3ae; /* inactive dots, ended progress */
+  --color-mist: #f6f7f5; /* page background */
+  --color-surface: #ffffff;
+  --color-subtle: #f0f3f1; /* neutral chips */
+  --color-segment: #e9ecea; /* segmented-control track */
+  --color-line: #e3e6e8; /* card borders, dividers */
+  --color-line-strong: #d2d7dc; /* secondary button borders */
+  --color-field: #c9cfd6; /* input borders */
+
+  /* Status */
+  --color-info: #24467a;
+  --color-info-tint: #e6ecf5;
+  --color-danger: #b42318;
+  --color-danger-tint: #fde8e6;
+  --color-danger-border: #f4b9b2;
+  --color-danger-ink: #8a1c12;
+
+  /* Placeholder image / avatar tones */
+  --color-tone-sage: #d6e6df;
+  --color-tone-blue: #d9dfea;
+  --color-tone-sand: #e7dfd3;
+  --color-tone-rose: #eadbd6;
+  --color-tone-olive: #dde3d2;
+  --color-tone-lilac: #e2dce8;
+  --color-tone-peach: #efe3da;
+  --color-tone-sky: #dce3ee;
+  --color-tone-moss: #e3e8da;
+  --color-tone-wheat: #ede4d8;
+  --color-tone-sage-text: #48615a;
+  --color-tone-sand-text: #6b5b45;
+
+  /* Type scale additions (Tailwind's xs/sm/base/lg/xl/2xl… stay available) */
+  --text-meta: 0.8125rem; /* 13px */
+  --text-ui: 0.9375rem; /* 15px */
+  --text-body-lg: 1.0625rem; /* 17px */
+  --text-title-sm: 1.375rem; /* 22px */
+  --text-title: 1.75rem; /* 28px */
+  --text-display-sm: 2.125rem; /* 34px */
+  --text-display: 2.5rem; /* 40px */
+
+  --tracking-display: -0.03em;
+
+  /* Radii */
+  --radius-field: 10px; /* inputs, buttons */
+  --radius-tile: 14px; /* small cards, list rows */
+  --radius-card: 18px; /* cards, panels */
+  --radius-panel: 20px; /* hero media, funding panel */
+
+  /* Shadows */
+  --shadow-segment: 0 1px 3px rgb(15 27 45 / 0.12);
+  --shadow-card-hover: 0 14px 32px rgb(15 27 45 / 0.1);
+  --shadow-hero: 0 24px 60px rgb(15 27 45 / 0.08);
+
+  /* Layout */
+  --container-page: 80rem; /* 1280px */
+  --container-content: 73.75rem; /* 1180px */
+  --container-reading: 57.5rem; /* 920px */
+  --breakpoint-nav: 56.25rem; /* 900px: primary nav collapses below this */
+}
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* Diagonal hatching used on image placeholders: bg-(image:--pattern-hatch) */
+  --pattern-hatch: repeating-linear-gradient(
+    135deg,
+    rgb(15 27 45 / 0.07) 0 1px,
+    transparent 1px 12px
+  );
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+/* Base element rules live in the base layer so Tailwind utilities can override them. */
+@layer base {
+  body {
+    background: var(--color-mist);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
   }
-}
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  a {
+    color: var(--color-primary);
+  }
+
+  a:hover {
+    color: var(--color-primary-dark);
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--color-placeholder);
+  }
 }
