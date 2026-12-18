@@ -75,7 +75,8 @@ BE3 bu dosyaları değiştirmeden kullanır. Yapıları değişirse BE3 sorgular
 | `schema/03_campaign.sql` | `Campaign`, `TeamMember`, `StretchGoal` | `pledge`: S3, DL1, DL2, P5; `survey` ve `fulfillment`: sahiplik kontrolü |
 | `schema/04_reward.sql` | `RewardTier`, `Includes`, `PhysicalItem`, `ShippingRegion`, `Ships` | `pledge`: S1, S3, P4; `fulfillment`: tahmini teslimat |
 
-`analytics` bunlara ek olarak diğer tabloları da okuyabilir. Modül yazılınca burası güncellenecek.
+`analytics` yalnızca okur, hiçbir tabloya yazmaz. Başkalarına ait olanlardan `Creator`,
+`Users`, `Campaign`, `RewardTier`, `Includes`, `Ships` ve `CampaignProgress`'i kullanır.
 
 ## 4. URL'ler
 
@@ -83,6 +84,30 @@ BE3 bu dosyaları değiştirmeden kullanır. Yapıları değişirse BE3 sorgular
 - `GET /api/campaigns/**` herkese açık. BE3'ün kişisel verileri bu yolun altına konmayacak.
 - `/api/admin/**` yalnızca admin. Teslimat raporu yönetimi bu yolun altında olacak.
 - Listede olmayan diğer yollar yalnızca `MEMBER` rolüne açık. Cüzdan, pledge ve anket uçları buraya girer.
+
+## 5. Raporda olmayan, ekipçe bilinmesi gereken kararlar
+
+### Creator güvenilirlik skoru (`analytics`)
+
+Formül tasarım raporunda yok. BE3 şunu uyguladı:
+
+> **Skor = 100 − geç teslimat yüzdesi − onaylanmış rapor yüzdesi** (en az 0, tam sayıya yuvarlanır)
+
+- İki yüzde de creator'ın bütün kampanyalarındaki toplam gönderi sayısına göre hesaplanır.
+- Geç gönderi: tahmini tarihten sonra teslim edilen veya tarihi geçtiği hâlde teslim edilmeyen gönderi.
+- Onaylanmış rapor: yalnızca `RESOLVED` raporlar. `OPEN`, `IN_REVIEW` ve `REJECTED` sayılmaz.
+- Hiç gönderisi olmayan creator'ın skoru `null` döner; frontend bunu "henüz skor yok" gibi göstermeli.
+- Kod: `features/analytics/repository/AnalyticsRepository.java`, `findCreatorRecords`.
+- Frontend'deki örnek sayılar (`admin/reports/_lib/sample-data.ts`) bu formülle birebir tutmaz.
+- Proposal'da farklı bir formül varsa yalnızca bu sorgu ve testi değişir.
+
+### Frontend ile uyuşmayan yerler
+- **Referral linki:** Backend, raporda yazdığı gibi kullanıcı ID'si bekler. Frontend örneği kullanıcı adı taşıyor (`?ref=talhab`).
+- **Gönderi adresi:** Backend, raporda yazdığı gibi adresi backer profilinden kopyalar. Frontend'deki metin anket cevabından alındığını söylüyor.
+- **Gönderi oluşturma:** Gönderiler kendiliğinden oluşmaz. Kampanya sahibinin `POST /api/shipments` çağırması için bir buton gerekir.
+
+### Eksik bildirim tipi
+Anket gönderilince bildirim gitmez, çünkü `NotificationType` ve `12_notification.sql` içinde anket tipi yok.
 
 ## Merge sonrası
 - [ ] `backend` klasöründe `.\mvnw.cmd compile` hatasız çalışıyor.
