@@ -3,18 +3,9 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
-import { routes } from '@/constants/routes';
 import { cn } from '@/lib/cn';
 
-const ADMIN_NAV = [
-  { label: 'Campaign review', href: routes.adminReview },
-  { label: 'Delivery reports', href: routes.adminReports },
-  { label: 'Users & categories', href: routes.adminUsers },
-];
-
-function isActive(href: string, pathname: string) {
-  return pathname === href || pathname.startsWith(`${href}/`);
-}
+import { ADMIN_NAV, isAdminNavActive } from '../_lib/admin-nav';
 
 /** Admin section nav. Client-only because it highlights the current section from the URL. */
 export default function AdminNav() {
@@ -23,7 +14,7 @@ export default function AdminNav() {
   return (
     <nav aria-label="Admin" className="hidden items-center gap-1 nav:flex">
       {ADMIN_NAV.map((item) => {
-        const active = isActive(item.href, pathname);
+        const active = isAdminNavActive(item.href, pathname);
         return (
           <Link
             key={item.href}

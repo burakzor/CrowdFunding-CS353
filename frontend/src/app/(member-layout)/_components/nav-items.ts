@@ -16,3 +16,10 @@ export const PRIMARY_NAV: NavItem[] = [
 export function isActive(item: NavItem, pathname: string) {
   return item.matches.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 }
+
+/**
+ * Pages that bring their own phone chrome (MobileCampaign / MobilePledge designs): a back-button
+ * header at the top and a fixed action bar at the bottom ("Back this campaign", "Confirm pledge").
+ * On phones the layout hides its own header and tab bar there.
+ */
+export const OWN_PHONE_CHROME = /^\/campaigns\/[^/]+(\/pledge)?$/;

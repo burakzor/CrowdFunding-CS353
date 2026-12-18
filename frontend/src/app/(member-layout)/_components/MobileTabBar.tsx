@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation';
 import { routes } from '@/constants/routes';
 import { cn } from '@/lib/cn';
 
-import { isActive, type NavItem } from './nav-items';
+import { isActive, type NavItem, OWN_PHONE_CHROME } from './nav-items';
 
 type TabIcon = 'explore' | 'following' | 'wallet' | 'account';
 
@@ -33,13 +33,10 @@ const ICON_PATHS: Record<TabIcon, string[]> = {
   account: ['M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z', 'M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5'],
 };
 
-/** Pages that bring their own fixed bottom action bar (campaign "Back this campaign", pledge "Confirm"). */
-const OWN_BOTTOM_BAR = /^\/campaigns\/[^/]+(\/pledge)?$/;
-
 /** Phone navigation (below the 900px `nav` breakpoint), as in the MobileExplore design. */
 export default function MobileTabBar() {
   const pathname = usePathname();
-  if (OWN_BOTTOM_BAR.test(pathname)) return null;
+  if (OWN_PHONE_CHROME.test(pathname)) return null;
 
   return (
     <>

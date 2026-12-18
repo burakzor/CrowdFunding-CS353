@@ -5,6 +5,7 @@ import { getSampleCampaignDetail, REGIONS, sampleCampaignSlugs } from '../_lib/s
 import AboutSection from './_components/AboutSection';
 import CampaignBreadcrumb from './_components/CampaignBreadcrumb';
 import CampaignHeader from './_components/CampaignHeader';
+import CampaignMobileHeader from './_components/CampaignMobileHeader';
 import CampaignMedia from './_components/CampaignMedia';
 import CampaignSectionTabs from './_components/CampaignSectionTabs';
 import FundingPanel from './_components/FundingPanel';
@@ -34,6 +35,7 @@ export default async function CampaignPage({ params }: PageProps<'/campaigns/[sl
 
   return (
     <>
+      <CampaignMobileHeader campaignTitle={summary.title} />
       <div className="mx-auto flex w-full max-w-page flex-col pb-4 md:gap-6 md:px-6 md:pt-6 md:pb-9">
         <CampaignBreadcrumb category={summary.category} subcategory={campaign.subcategory} />
         <CampaignHeader campaign={campaign} />
