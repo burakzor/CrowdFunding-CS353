@@ -1,0 +1,21 @@
+/** Every internal URL in the app. Build links from here, never from string literals in components. */
+export const routes = {
+  home: '/',
+  login: '/login',
+  register: '/register',
+  explore: '/explore',
+  following: '/following',
+  notifications: '/notifications',
+  startCampaign: '/start-campaign',
+  campaign: (slug: string) => `/campaigns/${slug}`,
+  campaignComments: (slug: string) => `/campaigns/${slug}/comments`,
+  pledge: (slug: string) => `/campaigns/${slug}/pledge`,
+  pledgeSuccess: (slug: string) => `/campaigns/${slug}/pledge/success`,
+  creator: (slug: string) => `/creators/${slug}`,
+  myPledges: '/account/pledges',
+  myCampaigns: '/account/campaigns',
+  wallet: '/account/wallet',
+  adminReview: '/admin/review',
+  adminReports: '/admin/reports',
+  adminUsers: '/admin/users',
+} as const;

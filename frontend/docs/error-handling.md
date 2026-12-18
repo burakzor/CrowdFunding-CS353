@@ -243,7 +243,9 @@ Always pass `{ code, message }` to the UI for non-throwing statuses — never pa
 
 import { useEffect } from 'react';
 
-export default function Error({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+// Next.js 16 passes `error: unknown` and `retry` (not `reset`); see
+// node_modules/next/dist/docs/app/api-reference/file-conventions/error.md
+export default function Error({ error, retry }: { error: unknown; retry: () => void }) {
   useEffect(() => {
     // report once per error (Sentry when installed, see §7)
     console.error(error);
@@ -252,7 +254,7 @@ export default function Error({ error, reset }: { error: Error & { digest?: stri
   return (
     <div role="alert">
       <p>Something went wrong.</p>
-      <button type="button" onClick={reset}>Try again</button>
+      <button type="button" onClick={() => retry()}>Try again</button>
     </div>
   );
 }
