@@ -53,6 +53,8 @@ public class SecurityConfig {
                                 "/api/campaigns/**", "/api/categories/**",
                                 "/api/creators/**", "/api/regions/**").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                        // Admins need it too, so the frontend knows who is logged in.
+                        .requestMatchers(HttpMethod.GET, "/api/me").authenticated()
                         // Admins can comment too (Comment.user_id references Users).
                         .requestMatchers("/api/campaigns/*/comments/**").authenticated()
                         .anyRequest().hasRole("MEMBER"));
