@@ -7,9 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.crowdfunding.backend.features.campaign.service.CampaignService;
 import com.crowdfunding.backend.features.pledge.service.DeadlineService;
-import com.crowdfunding.backend.features.pledge.service.PledgeReleaseService;
 import com.crowdfunding.backend.features.wallet.dto.response.WalletResponse;
 import com.crowdfunding.backend.features.wallet.service.WalletService;
 import com.crowdfunding.backend.security.AuthUser;
@@ -50,16 +48,10 @@ class PledgeFlowTests {
     private DeadlineService deadlineService;
 
     @Autowired
-    private PledgeReleaseService pledgeReleaseService;
-
-    @Autowired
     private WalletService walletService;
 
     @Autowired
     private NamedParameterJdbcTemplate jdbc;
-
-    @Autowired
-    private CampaignService campaignService;
 
     private int newBacker;
 
@@ -179,12 +171,17 @@ class PledgeFlowTests {
     }
 
     @Test
-    void suspensionCanUseTheSharedRelease() {
-        campaignService.changeStatus(LAMP, "SUSPENDED");
-        assertThat(pledgeReleaseService.releasePledges(LAMP)).isEqualTo(3);
+    void suspensionReleasesThePledgesOnce() throws Exception {
+        mvc.perform(post("/api/admin/campaigns/1/suspend").with(member(ELIF))).andExpect(status().isForbidden());
+        mvc.perform(post("/api/admin/campaigns/1/suspend").with(admin())).andExpect(status().isNoContent());
+
+        assertThat(campaignStatus(LAMP)).isEqualTo("SUSPENDED");
         assertWallet(ELIF, "752.00", "48.00");
         assertThat(count("Pledge", LAMP, "REFUNDED")).isEqualTo(3);
         assertThat(notifications(LAMP, "CAMPAIGN_SUSPENDED")).isEqualTo(5); // 3 backers, creator, 1 team member
+
+        mvc.perform(post("/api/admin/campaigns/1/suspend").with(admin())).andExpect(status().isConflict());
+        assertWallet(ELIF, "752.00", "48.00");
     }
 
     /** 110.00 pledged: Can 60.00 and Zeynep 50.00, referred by Elif. Deniz owns it, Mert is in the team. */
@@ -245,5 +242,9 @@ class PledgeFlowTests {
 
     private static RequestPostProcessor member(int userId) {
         return authentication(new AuthUser(userId, "member" + userId, AuthUser.Role.MEMBER).toAuthentication());
+    }
+
+    private static RequestPostProcessor admin() {
+        return authentication(new AuthUser(1, "admin", AuthUser.Role.ADMIN).toAuthentication());
     }
 }

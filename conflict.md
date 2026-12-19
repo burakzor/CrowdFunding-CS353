@@ -8,7 +8,6 @@ derlenmemesi ya da yanlış çalışmasıdır. Bu dosya o bağlantıları listel
 
 Durumlar:
 - **Var**: kod şu an bu branch'te mevcut.
-- **Eksik**: henüz kimse yazmadı.
 
 Java yolları `backend/src/main/java/com/crowdfunding/backend/` altına,
 SQL yolları `backend/src/main/resources/db/` altına göredir.
@@ -43,14 +42,19 @@ gerçek campaign koduyla test edildi. Campaign tarafında şunlar değişirse BE
 | Dosya | Kısım | Kullanan | Durum |
 |---|---|---|---|
 | `features/wallet/service/WalletService.java` | `createWallet(memberId)` | `features/user/service/AuthService.java`, `register` | Var, imzası değişmemeli |
-| `features/pledge/service/PledgeReleaseService.java` | `int releasePledges(int campaignId)` | Kampanyayı askıya alma | Var, henüz çağıran yok |
+| `features/pledge/service/PledgeReleaseService.java` | `int releasePledges(int campaignId, NotificationType type, String backerMessage)` | `features/campaign/service/CampaignService.java`, `changeStatus` (`"SUSPENDED"`) | Var, imzası değişmemeli |
 
-### Eksik: kampanyayı askıya alma
+### Kampanyayı askıya alma
 
-Proje şartı 3a, adminin kampanyayı askıya alıp bekleyen pledge'leri iade edebilmesini istiyor.
-İki parça da hazır ama bunları çağıran bir admin ucu yok. Sırası, tek transaction içinde:
-1. `CampaignService.changeStatus(campaignId, "SUSPENDED")`: durumu değiştirir ve bildirimleri gönderir.
-2. `PledgeReleaseService.releasePledges(campaignId)`: parayı iade eder ve pledge'leri `REFUNDED` yapar.
+`POST /api/admin/campaigns/{campaignId}/suspend` (campaign modülü), `changeStatus(campaignId, "SUSPENDED")`
+çağırır. O da durumu değiştirir, yukarıdaki `releasePledges` ile parayı iade edip backer'lara bildirim
+gönderir, sonra ekibe haber verir.
+
+`releasePledges(int campaignId)` ise bildirim göndermez ve yalnızca BE3'ün deadline işi içindir.
+`"FAILED"` ve `"SUCCESSFUL"` için backer bildirimini `changeStatus` gönderir.
+
+`PledgeReleaseService`, campaign servisini çağırmamalı. Çağırırsa Spring'de döngüsel
+bağımlılık oluşur ve uygulama açılmaz.
 
 ## 3. Ortak SQL dosyaları
 
@@ -106,6 +110,6 @@ Anket gönderilince bildirim gitmez, çünkü `NotificationType` ve `12_notifica
 
 ## Kontrol listesi
 - [x] `CampaignGateway.java` gerçek campaign servisine bağlandı.
-- [x] Pledge onayı, deadline işi ve iade, gerçek campaign koduyla test edildi (119 test).
-- [ ] Askıya alma için admin ucu yazıldı.
+- [x] Pledge onayı, deadline işi ve iade, gerçek campaign koduyla test edildi (127 test).
+- [x] Askıya alma, gerçek admin ucundan test edildi.
 - [ ] Uygulama tarayıcıdan uçtan uca denendi.
