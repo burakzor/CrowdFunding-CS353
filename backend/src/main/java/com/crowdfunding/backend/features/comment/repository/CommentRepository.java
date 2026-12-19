@@ -39,13 +39,19 @@ public class CommentRepository {
                 """, Map.of("campaignId", campaignId), COMMENT_MAPPER);
     }
 
-    // Tags refer to accepted team members. Hold the matching rows until the notification commits.
+    // Match the team list (C4), including the owner. Pending invitations confer no role.
     public boolean areTeamMembers(int campaignId, Set<Integer> memberIds) {
         return jdbc.queryForList("""
-                SELECT member_id
-                FROM TeamMember
-                WHERE campaign_id = :campaignId AND member_id IN (:members)
-                FOR KEY SHARE
+                WITH members AS (
+                    SELECT member_id
+                    FROM TeamMember
+                    WHERE campaign_id = :campaignId AND member_id IN (:members)
+                    FOR KEY SHARE
+                )
+                SELECT member_id FROM members
+                UNION
+                SELECT creator_id FROM Campaign
+                WHERE campaign_id = :campaignId AND creator_id IN (:members)
                 """, Map.of("campaignId", campaignId, "members", memberIds), Integer.class).size() == memberIds.size();
     }
 
