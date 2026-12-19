@@ -122,6 +122,18 @@ class FulfillmentFeatureTests {
     }
 
     @Test
+    void teamMemberManagesShipmentsToo() throws Exception {
+        int id = preparingShipment();
+        send(patch("/api/shipments/" + id), member(CAN), "{\"status\": \"SHIPPED\"}").andExpect(status().isForbidden());
+        // An invitation that is not accepted gives no access.
+        jdbc.update("INSERT INTO TeamInvitation (campaign_id, member_id, role) VALUES (5, 5, 'OTHER')", Map.of());
+        send(patch("/api/shipments/" + id), member(CAN), "{\"status\": \"SHIPPED\"}").andExpect(status().isForbidden());
+        jdbc.update("INSERT INTO TeamMember (campaign_id, member_id, role) VALUES (5, 5, 'OTHER')", Map.of());
+        send(patch("/api/shipments/" + id), member(CAN), "{\"status\": \"SHIPPED\"}").andExpect(status().isOk());
+        mvc.perform(get("/api/shipments?campaignId=5").with(member(CAN))).andExpect(status().isOk());
+    }
+
+    @Test
     void waitsForTheBackersAddress() throws Exception {
         jdbc.update("UPDATE Backer SET street = NULL, city = NULL, postal_code = NULL, country = NULL "
                 + "WHERE user_id = 6", Map.of());
@@ -139,12 +151,34 @@ class FulfillmentFeatureTests {
     // Delivery reports
 
     @Test
-    void backerReportsPledge() throws Exception {
+    void backerReportsOverduePledgeEvenIfItWasNeverShipped() throws Exception {
+        jdbc.update("DELETE FROM Shipment WHERE backer_id = 4", Map.of());
         report(ELIF, 5).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("OPEN"))
-                .andExpect(jsonPath("$.shipmentStatus").value("DELIVERED"));
+                .andExpect(jsonPath("$.shipmentStatus").isEmpty());
         mvc.perform(get("/api/delivery-reports/mine").with(member(ELIF)))
                 .andExpect(jsonPath("$.length()").value(1));
+    }
+
+    @Test
+    void refusesReportOfDeliveredOrNotYetDueReward() throws Exception {
+        report(ELIF, 5).andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.code").value("ALREADY_DELIVERED"));
+        jdbc.update("UPDATE Shipment SET status = 'SHIPPED', delivered_at = NULL WHERE backer_id = 4", Map.of());
+        jdbc.update("UPDATE Ships SET estimated_delivery_date = CURRENT_DATE WHERE item_id = 6", Map.of());
+        report(ELIF, 5).andExpect(jsonPath("$.code").value("NOT_DUE_YET"));
+        jdbc.update("UPDATE Shipment SET status = 'LOST' WHERE backer_id = 4", Map.of());
+        report(ELIF, 5).andExpect(status().isCreated());
+    }
+
+    @Test
+    void keepsTheEarlierNoteWhenNoNewOneIsGiven() throws Exception {
+        handle("IN_REVIEW");
+        int reportId = jdbc.queryForObject("SELECT report_id FROM DeliveryReport WHERE backer_id = 6",
+                Map.of(), Integer.class);
+        send(patch("/api/admin/delivery-reports/" + reportId), admin(), "{\"status\": \"RESOLVED\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.resolutionNote").value("Resent."));
     }
 
     @Test

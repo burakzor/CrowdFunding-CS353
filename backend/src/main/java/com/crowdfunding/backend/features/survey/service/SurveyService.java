@@ -12,7 +12,7 @@ import com.crowdfunding.backend.features.survey.dto.response.SurveyResponse;
 import com.crowdfunding.backend.features.survey.model.BackerAnswer;
 import com.crowdfunding.backend.features.survey.model.BackerSurvey;
 import com.crowdfunding.backend.features.survey.model.BackerSurveyRow;
-import com.crowdfunding.backend.features.survey.model.CampaignOwner;
+import com.crowdfunding.backend.features.survey.model.CampaignTeamAccess;
 import com.crowdfunding.backend.features.survey.model.Survey;
 import com.crowdfunding.backend.features.survey.model.SurveyQuestion;
 import com.crowdfunding.backend.features.survey.repository.SurveyRepository;
@@ -27,7 +27,7 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** The campaign owner sends surveys to the backers of a tier once the campaign is funded. */
+/** The campaign team sends surveys to the backers of a tier once the campaign is funded. */
 @Service
 public class SurveyService {
 
@@ -43,7 +43,7 @@ public class SurveyService {
     public SurveyResponse createSurvey(int userId, CreateSurveyRequest request) {
         int campaignId = request.campaignId();
         int tierNo = request.tierNo();
-        CampaignOwner campaign = requireOwner(userId, campaignId);
+        CampaignTeamAccess campaign = requireTeam(userId, campaignId);
         if (!campaign.status().equals("SUCCESSFUL")) {
             throw new BusinessRuleException("CAMPAIGN_NOT_FUNDED", "Surveys can only be sent for funded campaigns");
         }
@@ -60,19 +60,19 @@ public class SurveyService {
         return toResponse(findSurvey(campaignId, tierNo, surveyNo));
     }
 
-    /** For the owner: the surveys of a campaign with how many backers answered. */
+    /** For the team: the surveys of a campaign with how many backers answered. */
     @Transactional(readOnly = true)
     public List<SurveyResponse> getSurveys(int userId, int campaignId) {
-        requireOwner(userId, campaignId);
+        requireTeam(userId, campaignId);
         return surveyRepository.findByCampaign(campaignId).stream()
                 .map(SurveyService::toResponse)
                 .toList();
     }
 
-    /** For the owner: the answers of one survey, grouped by backer. */
+    /** For the team: the answers of one survey, grouped by backer. */
     @Transactional(readOnly = true)
     public SurveyAnswersResponse getAnswers(int userId, int campaignId, int tierNo, int surveyNo) {
-        requireOwner(userId, campaignId);
+        requireTeam(userId, campaignId);
         Survey survey = findSurvey(campaignId, tierNo, surveyNo);
         List<SurveyAnswersResponse.Question> questions = surveyRepository
                 .findQuestions(campaignId, tierNo, surveyNo).stream()
@@ -170,11 +170,11 @@ public class SurveyService {
         return answer;
     }
 
-    private CampaignOwner requireOwner(int userId, int campaignId) {
-        CampaignOwner campaign = surveyRepository.findCampaignOwner(campaignId)
+    private CampaignTeamAccess requireTeam(int userId, int campaignId) {
+        CampaignTeamAccess campaign = surveyRepository.findTeamAccess(campaignId, userId)
                 .orElseThrow(() -> new NotFoundException("CAMPAIGN_NOT_FOUND", "Campaign not found"));
-        if (campaign.creatorId() != userId) {
-            throw new ForbiddenException("NOT_CAMPAIGN_OWNER", "Only the campaign owner can manage its surveys");
+        if (!campaign.onTeam()) {
+            throw new ForbiddenException("NOT_CAMPAIGN_TEAM", "Only the campaign team can manage its surveys");
         }
         return campaign;
     }

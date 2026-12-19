@@ -6,7 +6,7 @@ import com.crowdfunding.backend.common.exception.ForbiddenException;
 import com.crowdfunding.backend.common.exception.NotFoundException;
 import com.crowdfunding.backend.features.fulfillment.dto.request.UpdateShipmentRequest;
 import com.crowdfunding.backend.features.fulfillment.dto.response.ShipmentResponse;
-import com.crowdfunding.backend.features.fulfillment.model.CampaignOwner;
+import com.crowdfunding.backend.features.fulfillment.model.CampaignTeamAccess;
 import com.crowdfunding.backend.features.fulfillment.model.Shipment;
 import com.crowdfunding.backend.features.fulfillment.model.ShipmentStatus;
 import com.crowdfunding.backend.features.fulfillment.repository.ShipmentRepository;
@@ -14,7 +14,7 @@ import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** The campaign owner ships the physical rewards; a pledge has at most one shipment (K5). */
+/** The campaign team ships the physical rewards; a pledge has at most one shipment (K5). */
 @Service
 public class ShipmentService {
 
@@ -27,7 +27,7 @@ public class ShipmentService {
     /** Creates the shipments that are still missing, so it is safe to call again. */
     @Transactional
     public List<ShipmentResponse> createShipments(int userId, int campaignId) {
-        if (!requireOwner(userId, campaignId).status().equals("SUCCESSFUL")) {
+        if (!requireTeam(userId, campaignId).status().equals("SUCCESSFUL")) {
             throw new BusinessRuleException("CAMPAIGN_NOT_FUNDED", "Only funded campaigns ship rewards");
         }
         shipmentRepository.insertMissing(campaignId);
@@ -36,7 +36,7 @@ public class ShipmentService {
 
     @Transactional(readOnly = true)
     public List<ShipmentResponse> getCampaignShipments(int userId, int campaignId) {
-        requireOwner(userId, campaignId);
+        requireTeam(userId, campaignId);
         return toResponses(shipmentRepository.findByCampaign(campaignId));
     }
 
@@ -48,9 +48,7 @@ public class ShipmentService {
     @Transactional
     public ShipmentResponse updateStatus(int userId, int shipmentId, UpdateShipmentRequest request) {
         Shipment shipment = findShipment(shipmentId);
-        if (shipment.creatorId() != userId) {
-            throw notOwner();
-        }
+        requireTeam(userId, shipment.campaignId());
         ShipmentStatus next = request.status();
         if (!shipment.status().canBecome(next)) {
             throw new BusinessRuleException("INVALID_STATUS_CHANGE",
@@ -74,11 +72,11 @@ public class ShipmentService {
         return toResponse(findShipment(shipmentId));
     }
 
-    private CampaignOwner requireOwner(int userId, int campaignId) {
-        CampaignOwner campaign = shipmentRepository.findCampaignOwner(campaignId)
+    private CampaignTeamAccess requireTeam(int userId, int campaignId) {
+        CampaignTeamAccess campaign = shipmentRepository.findTeamAccess(campaignId, userId)
                 .orElseThrow(() -> new NotFoundException("CAMPAIGN_NOT_FOUND", "Campaign not found"));
-        if (campaign.creatorId() != userId) {
-            throw notOwner();
+        if (!campaign.onTeam()) {
+            throw notOnTeam();
         }
         return campaign;
     }
@@ -100,8 +98,8 @@ public class ShipmentService {
                 s.deliveredAt(), s.status().name(), address, s.estimatedDelivery(), s.late());
     }
 
-    private static ForbiddenException notOwner() {
-        return new ForbiddenException("NOT_CAMPAIGN_OWNER", "Only the campaign owner can manage its shipments");
+    private static ForbiddenException notOnTeam() {
+        return new ForbiddenException("NOT_CAMPAIGN_TEAM", "Only the campaign team can manage its shipments");
     }
 
     private static String blankToNull(String value) {

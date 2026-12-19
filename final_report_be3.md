@@ -10,10 +10,10 @@ deposits simulated funds, selects a reward tier and a shipping region, and confi
 The pledged amount is held until the campaign's deadline. A scheduled job then settles the
 campaign. If the goal was reached, the pledges are collected, the creator is paid minus a 5%
 platform fee, and referrers receive 2% of the pledges they referred. Otherwise all pledges are
-released. After a campaign is funded, its owner sends surveys to the backers of a tier and
+released. After a campaign is funded, its team sends surveys to the backers of a tier and
 tracks the shipments of physical rewards. Backers can report delivery problems, which
-administrators review. Analytics pages show campaign totals, referral earnings and a
-reliability score for each creator.
+administrators review. Analytics pages show campaign totals and referral earnings, and
+administrators see platform reports and a reliability score for each creator.
 
 ## 3.2 Contribution Statement – Yavuz Selim Kahyaoğlu
 
@@ -23,9 +23,9 @@ Responsible for the backend of five features:
 
 - **Wallet:** balances, deposits, active holds, and the operations that hold, collect and release pledge money.
 - **Pledge:** pledge validation, pledge confirmation in one transaction, referral validation, the shared pledge release service, the deadline job, and testing of trigger T1.
-- **Survey:** survey creation by the campaign owner and answers by backers (constraint K3).
+- **Survey:** survey creation by the campaign team and answers by backers (constraint K3).
 - **Fulfillment:** shipments and delivery reports (constraint K5).
-- **Analytics:** creator reliability, campaign and referral reports.
+- **Analytics:** creator reliability, the admin reports, and campaign and referral summaries.
 
 ## 3.3 Final E/R Diagram – changes in the BE3 part
 
@@ -77,17 +77,17 @@ outside an existing transaction, so a money transfer cannot be half finished.
 
 One transaction performs these steps:
 
-1. Lock the campaign row (`FOR SHARE`) so it cannot leave LIVE.
+1. Lock the campaign row (`FOR UPDATE`) so it cannot leave LIVE and pledges to it run one at a time. The design used `FOR SHARE`.
 2. Lock the tier row (`FOR UPDATE`) so two backers cannot take the last unit.
 3. Run the validation query: live campaign, shipping region, minimum amount plus shipping, remaining quantity, not owner or team member, no earlier pledge, sufficient balance.
 4. Insert the pledge (trigger T1 runs here) and the referral.
 5. Move the amount from `balance` to `held_balance`.
-6. Unlock the stretch goals that were reached. **[TODO: works after `CampaignGateway` is connected.]**
+6. Unlock the stretch goals that were reached.
 
 ### Deadline processing
 
 A job runs every minute and settles each overdue campaign in its own transaction, so one failure
-does not stop the others. **[TODO: works after `CampaignGateway` is connected.]**
+does not stop the others.
 
 ### Challenges and solutions
 
@@ -95,37 +95,52 @@ does not stop the others. **[TODO: works after `CampaignGateway` is connected.]*
 |---|---|
 | A pledge that starts just before the deadline can commit while the job is already deciding the outcome. | The job locks the campaign row first and computes the total after the lock. |
 | Two backers can try to take the last unit of a tier. | The tier row is locked before the remaining quantity is checked. A test with two parallel transactions confirms that only one succeeds. |
-| Deadline processing and campaign suspension both release pledges. | One shared service method does it. It does not depend on the campaign feature, which avoids a circular dependency. |
+| Deadline processing and campaign suspension both release pledges. | One shared service method releases them. |
+| Two simultaneous pledges could reach a stretch goal together without either one seeing the other's amount, so the goal stayed locked. | The campaign row is locked with `FOR UPDATE` instead of `FOR SHARE`. A test with two parallel transactions covers this case. |
+| A creator who never created shipments looked reliable. | The late delivery rate starts from the collected pledges, not from the shipments. |
 | The job could pay the same campaign twice. | Only a campaign that is still LIVE can be locked and settled; a second run finds nothing to do. |
 | The design's validation query accepted a region that does not exist when a tier had only digital items. | The query now joins `ShippingRegion`. |
 
 ### Testing
 
-The BE3 features have 84 automated tests that run on PostgreSQL with the seed data. They cover
-each validation rule, trigger T1, constraint K3, parallel pledges, and the wallet balances after
-a campaign is collected or released. **[TODO: the campaign service is simulated in these tests; repeat them after it is connected.]**
+The BE3 features have 96 automated tests that run on PostgreSQL with the seed data, together with
+the real campaign feature. They cover each validation rule, trigger T1, constraint K3, parallel
+pledges, the admin reports, and the wallet balances after a campaign is collected or released.
 
 ## 3.6 Advanced Database Features – BE3 part
 
-### Report 1: Creator reliability (administrator)
+### Report 1: Creator reliability and late delivery rates (administrator)
 
 There is one row per creator, with the least reliable first. The score is
-`100 − late delivery % − confirmed report %`, with a minimum of 0. Both percentages are of the
-creator's shipments. Only RESOLVED reports count. A creator without shipments has no score.
+`success % − late delivery % − confirmed report %`, with a minimum of 0. The success rate is
+measured over the campaigns that ended, including suspended ones. The other two percentages are
+measured over the physical rewards that are finished or overdue, so a creator who never ships is
+also counted. Only RESOLVED reports count. A creator without an ended campaign has no score.
 
 ```sql
-WITH shipment_stats AS (
-    SELECT c.creator_id, COUNT(*) AS shipments,
-           COUNT(*) FILTER (WHERE COALESCE(CAST(sh.delivered_at AS DATE), CURRENT_DATE)
-                                  > e.estimated_delivery) AS late_shipments
-    FROM Shipment sh
-    INNER JOIN Pledge p ON p.backer_id = sh.backer_id AND p.campaign_id = sh.campaign_id
-    INNER JOIN Campaign c ON c.campaign_id = sh.campaign_id
-    LEFT OUTER JOIN LATERAL (
+WITH campaign_stats AS (
+    SELECT creator_id, COUNT(*) AS ended_campaigns,
+           COUNT(*) FILTER (WHERE status = 'SUCCESSFUL') AS successful_campaigns
+    FROM Campaign
+    WHERE status IN ('SUCCESSFUL', 'FAILED', 'SUSPENDED')
+    GROUP BY creator_id
+),
+delivery_stats AS (
+    SELECT c.creator_id, COUNT(*) AS deliveries,
+           COUNT(*) FILTER (WHERE sh.status IN ('LOST', 'RETURNED')
+               OR COALESCE(CAST(sh.delivered_at AS DATE), CURRENT_DATE)
+                  > e.estimated_delivery) AS late_deliveries
+    FROM Pledge p
+    INNER JOIN Campaign c ON c.campaign_id = p.campaign_id
+    INNER JOIN LATERAL (
         SELECT MAX(s.estimated_delivery_date) AS estimated_delivery
         FROM Includes i
         INNER JOIN Ships s ON s.item_id = i.item_id AND s.region_id = p.region_id
-        WHERE i.campaign_id = p.campaign_id AND i.tier_no = p.tier_no) e ON TRUE
+        WHERE i.campaign_id = p.campaign_id AND i.tier_no = p.tier_no) e
+        ON e.estimated_delivery IS NOT NULL
+    LEFT OUTER JOIN Shipment sh ON sh.backer_id = p.backer_id AND sh.campaign_id = p.campaign_id
+    WHERE p.status = 'CAPTURED'
+      AND (sh.status IN ('DELIVERED', 'LOST', 'RETURNED') OR e.estimated_delivery < CURRENT_DATE)
     GROUP BY c.creator_id
 ),
 report_stats AS (
@@ -136,17 +151,22 @@ report_stats AS (
     GROUP BY c.creator_id
 )
 SELECT cr.user_id AS creator_id, u.user_name AS creator_name,
-       COALESCE(ss.shipments, 0) AS shipments,
-       COALESCE(ss.late_shipments, 0) AS late_shipments,
-       ROUND(100.0 * ss.late_shipments / ss.shipments, 1) AS late_rate,
+       COALESCE(cs.ended_campaigns, 0) AS ended_campaigns,
+       COALESCE(cs.successful_campaigns, 0) AS successful_campaigns,
+       ROUND(100.0 * cs.successful_campaigns / cs.ended_campaigns, 1) AS success_rate,
+       COALESCE(ds.deliveries, 0) AS deliveries,
+       COALESCE(ds.late_deliveries, 0) AS late_deliveries,
+       ROUND(100.0 * ds.late_deliveries / ds.deliveries, 1) AS late_rate,
        COALESCE(rs.confirmed_reports, 0) AS confirmed_reports,
-       CASE WHEN ss.shipments IS NOT NULL THEN
-           CAST(GREATEST(0, ROUND(100 - 100.0 * (ss.late_shipments
-               + COALESCE(rs.confirmed_reports, 0)) / ss.shipments)) AS INT)
+       CASE WHEN cs.ended_campaigns IS NOT NULL THEN
+           CAST(GREATEST(0, ROUND(100.0 * cs.successful_campaigns / cs.ended_campaigns
+               - COALESCE(100.0 * (ds.late_deliveries + COALESCE(rs.confirmed_reports, 0))
+                          / ds.deliveries, 0))) AS INT)
        END AS reliability
 FROM Creator cr
 INNER JOIN Users u ON u.user_id = cr.user_id
-LEFT OUTER JOIN shipment_stats ss ON ss.creator_id = cr.user_id
+LEFT OUTER JOIN campaign_stats cs ON cs.creator_id = cr.user_id
+LEFT OUTER JOIN delivery_stats ds ON ds.creator_id = cr.user_id
 LEFT OUTER JOIN report_stats rs ON rs.creator_id = cr.user_id
 WHERE CAST(:creatorId AS INT) IS NULL OR cr.user_id = :creatorId
 ORDER BY reliability NULLS LAST, u.user_name;
@@ -167,6 +187,89 @@ INNER JOIN Users bu ON bu.user_id = r.backer_id
 LEFT OUTER JOIN Shipment sh ON sh.backer_id = r.backer_id AND sh.campaign_id = r.campaign_id
 WHERE CAST(:status AS VARCHAR) IS NULL OR r.status = :status
 ORDER BY r.report_date DESC, r.report_id DESC;
+```
+
+### Report 3: Success rate and average pledge per category (administrator)
+
+A recursive query adds the campaigns of subcategories to their parents. Optional dates limit the
+period, and the most successful categories come first.
+
+```sql
+WITH RECURSIVE tree AS (
+    SELECT category_id AS root_id, category_id
+    FROM Category
+    UNION ALL
+    SELECT t.root_id, child.category_id
+    FROM tree t
+    INNER JOIN Category child ON child.parent_category_id = t.category_id
+),
+campaign_stats AS (
+    SELECT t.root_id, COUNT(*) AS ended_campaigns,
+           COUNT(*) FILTER (WHERE c.status = 'SUCCESSFUL') AS successful_campaigns
+    FROM tree t
+    INNER JOIN Campaign c ON c.category_id = t.category_id
+    WHERE c.status IN ('SUCCESSFUL', 'FAILED', 'SUSPENDED')
+      AND (CAST(:from AS DATE) IS NULL OR CAST(c.deadline AS DATE) >= :from)
+      AND (CAST(:to AS DATE) IS NULL OR CAST(c.deadline AS DATE) <= :to)
+    GROUP BY t.root_id
+),
+pledge_stats AS (
+    SELECT t.root_id, COUNT(*) AS pledge_count, ROUND(AVG(p.amount), 2) AS average_pledge
+    FROM tree t
+    INNER JOIN Campaign c ON c.category_id = t.category_id
+    INNER JOIN Pledge p ON p.campaign_id = c.campaign_id
+    WHERE (CAST(:from AS DATE) IS NULL OR CAST(p.pledge_date AS DATE) >= :from)
+      AND (CAST(:to AS DATE) IS NULL OR CAST(p.pledge_date AS DATE) <= :to)
+    GROUP BY t.root_id
+)
+SELECT cat.category_id, cat.name AS category_name, parent.name AS parent_name,
+       COALESCE(cs.ended_campaigns, 0) AS ended_campaigns,
+       COALESCE(cs.successful_campaigns, 0) AS successful_campaigns,
+       ROUND(100.0 * cs.successful_campaigns / cs.ended_campaigns, 1) AS success_rate,
+       COALESCE(ps.pledge_count, 0) AS pledge_count, ps.average_pledge
+FROM Category cat
+LEFT OUTER JOIN Category parent ON parent.category_id = cat.parent_category_id
+LEFT OUTER JOIN campaign_stats cs ON cs.root_id = cat.category_id
+LEFT OUTER JOIN pledge_stats ps ON ps.root_id = cat.category_id
+ORDER BY success_rate DESC NULLS LAST, ended_campaigns DESC, cat.name;
+```
+
+### Report 4: Top creators (administrator)
+
+Creators are ranked by the money collected in an optional period.
+
+```sql
+SELECT c.creator_id, u.user_name AS creator_name, COUNT(*) AS funded_campaigns,
+       SUM(b.backer_count) AS backer_count, SUM(po.gross_amount) AS raised
+FROM Payout po
+INNER JOIN Campaign c ON c.campaign_id = po.campaign_id
+INNER JOIN Users u ON u.user_id = c.creator_id
+INNER JOIN CampaignProgress b ON b.campaign_id = c.campaign_id
+WHERE (CAST(:from AS DATE) IS NULL OR CAST(po.payout_date AS DATE) >= :from)
+  AND (CAST(:to AS DATE) IS NULL OR CAST(po.payout_date AS DATE) <= :to)
+GROUP BY c.creator_id, u.user_name
+ORDER BY raised DESC, u.user_name
+LIMIT :limit;
+```
+
+### Report 5: Top referrers (administrator)
+
+Members are ranked by the amount of the pledges they referred. Refunded pledges do not count.
+
+```sql
+SELECT r.referrer_id, u.user_name AS referrer_name, COUNT(*) AS referred_pledges,
+       SUM(p.amount) AS referred_amount,
+       COALESCE(SUM(ROUND(p.amount * :referralRate, 2))
+                FILTER (WHERE r.status = 'CREDITED'), 0) AS earned_credit
+FROM Referral r
+INNER JOIN Pledge p ON p.backer_id = r.backer_id AND p.campaign_id = r.campaign_id
+INNER JOIN Users u ON u.user_id = r.referrer_id
+WHERE p.status IN ('HELD', 'CAPTURED')
+  AND (CAST(:from AS DATE) IS NULL OR CAST(r.referral_date AS DATE) >= :from)
+  AND (CAST(:to AS DATE) IS NULL OR CAST(r.referral_date AS DATE) <= :to)
+GROUP BY r.referrer_id, u.user_name
+ORDER BY referred_amount DESC, u.user_name
+LIMIT :limit;
 ```
 
 ### View used by BE3: CampaignProgress (V1)
@@ -281,6 +384,7 @@ WHERE member_id IN (SELECT backer_id
 **Follow a pledge** – *[Screenshot: My pledges]*
 1. Open Account → Pledges and select a pledge.
 2. The status is Held, Collected or Released.
+3. Once the pledge is collected, the download links of its digital items are shown.
 
 **Answer a survey** – *[Screenshot: survey form]*
 1. Open a collected pledge that has a survey.
@@ -288,10 +392,11 @@ WHERE member_id IN (SELECT backer_id
 
 **Track a shipment and report a problem** – *[Screenshots: shipment panel, report form]*
 1. Open a collected pledge to see the carrier, tracking number and status.
-2. If there is a problem, describe it under "Problem with your reward?" and send it. Each pledge can be reported once.
+2. If there is a problem, describe it under "Problem with your reward?" and send it. A reward can be reported
+   once, after its estimated delivery date has passed or if it was lost or returned.
 3. A notification arrives when an administrator decides.
 
-### Creator
+### Creator and campaign team
 
 **Send a survey** – *[Screenshots: survey form, survey table, answers]*
 1. Open Account → Campaigns and select a funded campaign.
@@ -303,7 +408,7 @@ WHERE member_id IN (SELECT backer_id
 2. Enter the carrier and tracking number and mark a package as shipped.
 3. Mark it as delivered, lost or returned. Late shipments are highlighted.
 
-**View campaign results** – *[Screenshot: payout tiles and campaign analytics]*
+**View campaign results (owner only)** – *[Screenshot: payout tiles and campaign analytics]*
 1. Select a campaign to see its totals per tier and per day.
 2. For a funded campaign, the collected amount, platform fee and payout are shown.
 
@@ -315,4 +420,8 @@ WHERE member_id IN (SELECT backer_id
 3. Move it to In review, then resolve or reject it with an optional note. The backer is notified.
 
 **Review creator reliability** – *[Screenshot: delivery record table]*
-1. On the same page, see each creator's shipments, late delivery rate, confirmed reports and score.
+1. On the same page, see each creator's success rate, late delivery rate, confirmed reports and score.
+
+**View platform reports** – *[Screenshot: admin reports]* **[TODO: needs a frontend page.]**
+1. See the overall success rate, average pledge and late delivery rate.
+2. Choose a period to see the results per category, the top creators and the top referrers.

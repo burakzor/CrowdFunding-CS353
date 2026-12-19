@@ -1,9 +1,6 @@
 package com.crowdfunding.backend.features.pledge.service;
 
 import com.crowdfunding.backend.config.PlatformProperties;
-import com.crowdfunding.backend.features.notification.model.NotificationType;
-import com.crowdfunding.backend.features.notification.service.NotificationService;
-import com.crowdfunding.backend.features.pledge.model.OverdueCampaign;
 import com.crowdfunding.backend.features.pledge.repository.PledgeRepository;
 import com.crowdfunding.backend.features.wallet.service.WalletService;
 import java.util.List;
@@ -16,17 +13,15 @@ public class DeadlineService {
     private final PledgeRepository pledgeRepository;
     private final PledgeReleaseService pledgeReleaseService;
     private final WalletService walletService;
-    private final NotificationService notificationService;
     private final CampaignGateway campaignGateway;
     private final PlatformProperties platformProperties;
 
     public DeadlineService(PledgeRepository pledgeRepository, PledgeReleaseService pledgeReleaseService,
-                           WalletService walletService, NotificationService notificationService,
-                           CampaignGateway campaignGateway, PlatformProperties platformProperties) {
+                           WalletService walletService, CampaignGateway campaignGateway,
+                           PlatformProperties platformProperties) {
         this.pledgeRepository = pledgeRepository;
         this.pledgeReleaseService = pledgeReleaseService;
         this.walletService = walletService;
-        this.notificationService = notificationService;
         this.campaignGateway = campaignGateway;
         this.platformProperties = platformProperties;
     }
@@ -45,37 +40,22 @@ public class DeadlineService {
         if (!pledgeRepository.lockOverdueCampaign(campaignId)) {
             return; // Another run already handled it.
         }
-        OverdueCampaign campaign = pledgeRepository.findOutcome(campaignId);
-        if (campaign.funded()) {
-            collect(campaign);
+        if (pledgeRepository.reachedGoal(campaignId)) {
+            collect(campaignId);
         } else {
-            release(campaign);
+            campaignGateway.markFailed(campaignId);
+            pledgeReleaseService.releasePledges(campaignId);
         }
     }
 
     // DL3. The steps look for HELD pledges and CONFIRMED referrals, so those change last.
-    private void collect(OverdueCampaign campaign) {
-        int campaignId = campaign.campaignId();
+    private void collect(int campaignId) {
         campaignGateway.markSuccessful(campaignId);
         pledgeRepository.insertPayout(campaignId, platformProperties.platformFeeRate());
         walletService.captureHolds(campaignId);
         walletService.payCreator(campaignId);
         walletService.creditReferrers(campaignId, platformProperties.referralRate());
-        notificationService.notifyBackers(campaignId, NotificationType.CAMPAIGN_FUNDED,
-                campaign.title() + " reached its goal. Your pledge was collected.");
-        notificationService.notifyTeam(campaignId, NotificationType.CAMPAIGN_FUNDED,
-                campaign.title() + " reached its goal. The payout was sent to the creator.");
         pledgeRepository.markReferralsCredited(campaignId);
         pledgeRepository.markCaptured(campaignId);
-    }
-
-    // DL4.
-    private void release(OverdueCampaign campaign) {
-        int campaignId = campaign.campaignId();
-        campaignGateway.markFailed(campaignId);
-        pledgeReleaseService.releasePledges(campaignId, NotificationType.CAMPAIGN_FAILED,
-                campaign.title() + " did not reach its goal. Your pledge was released.");
-        notificationService.notifyTeam(campaignId, NotificationType.CAMPAIGN_FAILED,
-                campaign.title() + " did not reach its goal. All pledges were released.");
     }
 }

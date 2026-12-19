@@ -1,6 +1,6 @@
 package com.crowdfunding.backend.features.fulfillment.repository;
 
-import com.crowdfunding.backend.features.fulfillment.model.CampaignOwner;
+import com.crowdfunding.backend.features.fulfillment.model.CampaignTeamAccess;
 import com.crowdfunding.backend.features.fulfillment.model.Shipment;
 import com.crowdfunding.backend.features.fulfillment.model.ShipmentStatus;
 import java.time.LocalDate;
@@ -16,15 +16,14 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class ShipmentRepository {
 
-    private static final RowMapper<CampaignOwner> OWNER_MAPPER = (rs, rowNum) -> new CampaignOwner(
-            rs.getInt("creator_id"),
+    private static final RowMapper<CampaignTeamAccess> ACCESS_MAPPER = (rs, rowNum) -> new CampaignTeamAccess(
+            rs.getBoolean("on_team"),
             rs.getString("status"));
 
     private static final RowMapper<Shipment> SHIPMENT_MAPPER = (rs, rowNum) -> new Shipment(
             rs.getInt("shipment_id"),
             rs.getInt("campaign_id"),
             rs.getString("campaign_title"),
-            rs.getInt("creator_id"),
             rs.getInt("backer_id"),
             rs.getString("backer_name"),
             rs.getString("tier_title"),
@@ -47,13 +46,18 @@ public class ShipmentRepository {
         this.jdbc = jdbc;
     }
 
-    public Optional<CampaignOwner> findCampaignOwner(int campaignId) {
+    public Optional<CampaignTeamAccess> findTeamAccess(int campaignId, int userId) {
         String sql = """
-                SELECT creator_id, status
-                FROM Campaign
-                WHERE campaign_id = :campaignId
+                SELECT c.creator_id = :userId
+                       OR EXISTS (SELECT 1
+                                  FROM TeamMember t
+                                  WHERE t.campaign_id = c.campaign_id AND t.member_id = :userId) AS on_team,
+                       c.status
+                FROM Campaign c
+                WHERE c.campaign_id = :campaignId
                 """;
-        return jdbc.query(sql, Map.of("campaignId", campaignId), OWNER_MAPPER).stream().findFirst();
+        return jdbc.query(sql, Map.of("campaignId", campaignId, "userId", userId), ACCESS_MAPPER)
+                .stream().findFirst();
     }
 
     // Only collected pledges with a physical item; pledges that have a shipment are skipped.
@@ -88,7 +92,7 @@ public class ShipmentRepository {
     // A null filter is not applied.
     private List<Shipment> find(Integer campaignId, Integer backerId, Integer shipmentId) {
         String sql = """
-                SELECT sh.shipment_id, sh.campaign_id, c.title AS campaign_title, c.creator_id,
+                SELECT sh.shipment_id, sh.campaign_id, c.title AS campaign_title,
                        sh.backer_id, u.user_name AS backer_name, t.title AS tier_title, sr.region_name,
                        sh.carrier, sh.tracking_no, sh.ship_date, sh.delivered_at, sh.status,
                        sh.street, sh.city, sh.postal_code, sh.country, e.estimated_delivery,

@@ -55,6 +55,15 @@ class SurveyFeatureTests {
     }
 
     @Test
+    void teamMemberManagesSurveysToo() throws Exception {
+        create(CAN, 5, 1).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("NOT_CAMPAIGN_TEAM"));
+        jdbc.update("INSERT INTO TeamMember (campaign_id, member_id, role) VALUES (5, 5, 'DESIGNER')", Map.of());
+        create(CAN, 5, 1).andExpect(status().isCreated());
+        mvc.perform(get("/api/surveys/5/1/1/answers").with(member(CAN))).andExpect(status().isOk());
+    }
+
+    @Test
     void refusesSurveyFromOthersUnfundedCampaignAndUnknownTier() throws Exception {
         create(ELIF, 5, 1).andExpect(status().isForbidden());
         create(MERT, 2, 1)

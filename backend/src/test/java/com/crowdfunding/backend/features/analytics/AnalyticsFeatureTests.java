@@ -38,14 +38,15 @@ class AnalyticsFeatureTests {
         open("/api/admin/analytics/creators", ADMIN)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(2))
-                // One of two shipments is late. The report is still open, so it does not count.
+                // His only campaign succeeded and one of two deliveries is late. The report is still open, so it does not count.
                 .andExpect(jsonPath("$[0].creatorName").value("mert"))
-                .andExpect(jsonPath("$[0].shipments").value(2))
-                .andExpect(jsonPath("$[0].lateShipments").value(1))
+                .andExpect(jsonPath("$[0].deliveries").value(2))
+                .andExpect(jsonPath("$[0].lateDeliveries").value(1))
                 .andExpect(jsonPath("$[0].lateRate").value(50.0))
+                .andExpect(jsonPath("$[0].successRate").value(100.0))
                 .andExpect(jsonPath("$[0].confirmedReports").value(0))
                 .andExpect(jsonPath("$[0].reliability").value(50))
-                // Nothing shipped yet, so there is no score.
+                // No campaign has ended yet, so there is no score.
                 .andExpect(jsonPath("$[1].creatorName").value("deniz"))
                 .andExpect(jsonPath("$[1].lateRate").isEmpty())
                 .andExpect(jsonPath("$[1].reliability").isEmpty());
@@ -71,6 +72,95 @@ class AnalyticsFeatureTests {
         closeReport("RESOLVED");
         open("/api/analytics/creators/3", CAN).andExpect(jsonPath("$.reliability").value(0));
         open("/api/analytics/creators/4", CAN).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void failedAndSuspendedCampaignsLowerTheScore() throws Exception {
+        jdbc.update("UPDATE Campaign SET status = 'SUSPENDED' WHERE campaign_id = 2", Map.of());
+        jdbc.update("UPDATE Shipment SET status = 'DELIVERED', delivered_at = CURRENT_TIMESTAMP - INTERVAL '11 days'",
+                Map.of());
+        open("/api/analytics/creators/3", CAN)
+                .andExpect(jsonPath("$.endedCampaigns").value(2))
+                .andExpect(jsonPath("$.successRate").value(50.0))
+                .andExpect(jsonPath("$.reliability").value(50));
+        jdbc.update("UPDATE Campaign SET status = 'FAILED' WHERE campaign_id = 1", Map.of());
+        open("/api/analytics/creators/2", CAN)
+                .andExpect(jsonPath("$.lateRate").isEmpty())
+                .andExpect(jsonPath("$.reliability").value(0));
+    }
+
+    @Test
+    void creatorWhoNeverShipsIsLate() throws Exception {
+        jdbc.update("DELETE FROM Shipment", Map.of());
+        open("/api/analytics/creators/3", CAN)
+                .andExpect(jsonPath("$.deliveries").value(2))
+                .andExpect(jsonPath("$.lateRate").value(100.0))
+                .andExpect(jsonPath("$.reliability").value(0));
+        // Before the estimated date there is nothing to judge yet.
+        jdbc.update("UPDATE Ships SET estimated_delivery_date = CURRENT_DATE + 5 WHERE item_id = 6", Map.of());
+        open("/api/analytics/creators/3", CAN)
+                .andExpect(jsonPath("$.deliveries").value(0))
+                .andExpect(jsonPath("$.reliability").value(100));
+    }
+
+    // Admin reports
+
+    @Test
+    void overviewCoversTheWholePlatform() throws Exception {
+        open("/api/admin/analytics/overview", ADMIN)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.endedCampaigns").value(1))
+                .andExpect(jsonPath("$.successRate").value(100.0))
+                .andExpect(jsonPath("$.pledgeCount").value(8))
+                .andExpect(jsonPath("$.averagePledge").value(130.38))
+                .andExpect(jsonPath("$.lateRate").value(50.0));
+    }
+
+    @Test
+    void parentCategoryIncludesItsSubcategories() throws Exception {
+        jdbc.update("UPDATE Campaign SET status = 'FAILED' WHERE campaign_id = 1", Map.of());
+        String url = "/api/admin/analytics/categories";
+        open(url, ADMIN).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(8))
+                .andExpect(jsonPath("$[0].categoryName").value("Software"))
+                .andExpect(jsonPath("$[0].successRate").value(100.0))
+                .andExpect(jsonPath("$[0].averagePledge").value(175.00))
+                .andExpect(jsonPath("$[1].categoryName").value("Technology"))
+                .andExpect(jsonPath("$[1].endedCampaigns").value(2))
+                .andExpect(jsonPath("$[1].successRate").value(50.0))
+                .andExpect(jsonPath("$[1].averagePledge").value(96.00))
+                .andExpect(jsonPath("$[2].categoryName").value("Gadgets"))
+                .andExpect(jsonPath("$[2].successRate").value(0.0))
+                .andExpect(jsonPath("$[3].successRate").isEmpty());
+        open(url + "?to=2000-01-01", ADMIN)
+                .andExpect(jsonPath("$[0].endedCampaigns").value(0))
+                .andExpect(jsonPath("$[0].pledgeCount").value(0));
+    }
+
+    @Test
+    void ranksCreatorsAndReferrers() throws Exception {
+        open("/api/admin/analytics/top-creators", ADMIN)
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].creatorName").value("mert"))
+                .andExpect(jsonPath("$[0].backerCount").value(2))
+                .andExpect(jsonPath("$[0].raised").value(350.00));
+        open("/api/admin/analytics/top-referrers", ADMIN)
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].referrerName").value("deniz"))
+                .andExpect(jsonPath("$[0].referredAmount").value(150.00))
+                .andExpect(jsonPath("$[0].earnedCredit").value(3.00))
+                .andExpect(jsonPath("$[1].earnedCredit").value(0));
+        open("/api/admin/analytics/top-referrers?limit=1", ADMIN).andExpect(jsonPath("$.length()").value(1));
+        open("/api/admin/analytics/top-creators?to=2000-01-01", ADMIN).andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void refusesInvalidReportFiltersAndOtherUsers() throws Exception {
+        open("/api/admin/analytics/top-creators?limit=0", ADMIN).andExpect(status().isBadRequest());
+        open("/api/admin/analytics/top-creators?from=yesterday", ADMIN).andExpect(status().isBadRequest());
+        for (String report : new String[] {"overview", "categories", "top-creators", "top-referrers"}) {
+            open("/api/admin/analytics/" + report, MERT).andExpect(status().isForbidden());
+        }
     }
 
     @Test

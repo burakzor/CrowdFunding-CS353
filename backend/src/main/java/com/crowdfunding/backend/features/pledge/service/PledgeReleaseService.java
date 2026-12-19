@@ -12,6 +12,10 @@ import org.springframework.transaction.annotation.Transactional;
  * Gives the held money of a campaign back. Shared by deadline processing and
  * campaign suspension. It must not depend on the campaign feature, which calls
  * it: that would be a circular dependency.
+ *
+ * Change the campaign status first, in the same transaction: that locks the
+ * campaign, so no new pledge can slip in. Both methods return how many pledges
+ * were released.
  */
 @Service
 public class PledgeReleaseService {
@@ -27,16 +31,19 @@ public class PledgeReleaseService {
         this.notificationService = notificationService;
     }
 
-    /**
-     * DL4 steps 2, 3 and 5. Change the campaign status first, in the same
-     * transaction: that locks the campaign, so no new pledge can slip in.
-     * Returns how many pledges were released.
-     */
+    /** For suspension: also notifies the backers. */
     @Transactional(propagation = Propagation.MANDATORY)
     public int releasePledges(int campaignId, NotificationType type, String backerMessage) {
-        // The wallet and notification steps look for HELD pledges, so the status changes last.
-        walletService.releaseHolds(campaignId);
+        // Only backers with HELD pledges are notified, so this comes before the release.
         notificationService.notifyBackers(campaignId, type, backerMessage);
+        return releasePledges(campaignId);
+    }
+
+    /** DL4 steps 2 and 5. Sends nothing: for a failed campaign, changeStatus has already notified the backers. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int releasePledges(int campaignId) {
+        // The wallet step looks for HELD pledges, so the status changes last.
+        walletService.releaseHolds(campaignId);
         return pledgeRepository.markRefunded(campaignId);
     }
 }
