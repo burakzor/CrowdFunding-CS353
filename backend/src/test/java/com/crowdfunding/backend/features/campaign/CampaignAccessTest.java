@@ -15,7 +15,7 @@ class CampaignAccessTest {
             @Override
             public CampaignAccess access(int id, int uid, boolean lock) { return access; }
         };
-        return new CampaignService(repository, null, null, null);
+        return new CampaignService(repository, null, null, null, null, null);
     }
 
     @Test

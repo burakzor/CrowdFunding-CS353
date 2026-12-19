@@ -58,6 +58,20 @@ public class RewardController {
         return new ItemCreatedResponse(rewardService.addItem(campaignId, user.userId(), item));
     }
 
+    @PutMapping("/api/campaigns/{campaignId}/items/{itemId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void editItem(@PathVariable int campaignId, @PathVariable int itemId,
+            @AuthenticationPrincipal AuthUser user, @Valid @RequestBody ItemRequest item) {
+        rewardService.editItem(campaignId, user.userId(), itemId, item);
+    }
+
+    @DeleteMapping("/api/campaigns/{campaignId}/items/{itemId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteItem(@PathVariable int campaignId, @PathVariable int itemId,
+            @AuthenticationPrincipal AuthUser user) {
+        rewardService.deleteItem(campaignId, user.userId(), itemId);
+    }
+
     @PostMapping("/api/campaigns/{campaignId}/tiers")
     @ResponseStatus(HttpStatus.CREATED)
     public TierCreatedResponse add(@PathVariable int campaignId,

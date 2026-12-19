@@ -1,5 +1,6 @@
 package com.crowdfunding.backend.features.reward.repository;
 
+import com.crowdfunding.backend.common.exception.ConflictException;
 import com.crowdfunding.backend.common.exception.NotFoundException;
 import com.crowdfunding.backend.features.reward.dto.request.ItemRequest;
 import com.crowdfunding.backend.features.reward.dto.request.ShippingRequest;
@@ -34,7 +35,7 @@ public class RewardRepository {
             rs.getObject("estimated_delivery", LocalDate.class));
     private static final RowMapper<ItemResponse> ITEM_MAPPER = (rs, rowNum) -> new ItemResponse(
             rs.getInt("item_id"), rs.getString("name"), rs.getString("description"),
-            rs.getBigDecimal("weight"), new ArrayList<>());
+            rs.getBigDecimal("weight"), rs.getString("link"), new ArrayList<>());
     private static final RowMapper<RegionResponse> REGION_MAPPER = (rs, rowNum) ->
             new RegionResponse(rs.getInt("region_id"), rs.getString("region_name"));
     private static final RowMapper<TierLine> LINE_MAPPER = (rs, rowNum) -> new TierLine(
@@ -106,14 +107,16 @@ public class RewardRepository {
         return tiers;
     }
 
-    public List<ItemResponse> items(int campaignId) {
+    public List<ItemResponse> items(int campaignId, boolean includeLinks) {
         var items = jdbc.query("""
-                SELECT item_id, name, description, weight
+                SELECT item_id, name, description, weight,
+                       CASE WHEN :includeLinks THEN d.link END AS link
                 FROM RewardItem
                 LEFT JOIN PhysicalItem USING (item_id)
+                LEFT JOIN DigitalItem d USING (item_id)
                 WHERE campaign_id = :campaignId
                 ORDER BY item_id
-                """, Map.of("campaignId", campaignId), ITEM_MAPPER);
+                """, Map.of("campaignId", campaignId, "includeLinks", includeLinks), ITEM_MAPPER);
         var options = new HashMap<Integer, List<ShippingResponse>>();
         for (var item : items) {
             options.put(item.itemId(), item.shipping());
@@ -134,16 +137,35 @@ public class RewardRepository {
         return items;
     }
 
-    public int addItem(int campaignId, ItemRequest item) {
+    public int saveItem(int campaignId, Integer itemId, ItemRequest item) {
         var params = new MapSqlParameterSource()
                 .addValue("campaignId", campaignId)
                 .addValue("name", item.name())
                 .addValue("description", item.description(), Types.VARCHAR);
-        int itemId = jdbc.queryForObject("""
-                INSERT INTO RewardItem (campaign_id, name, description)
-                VALUES (:campaignId, :name, :description)
-                RETURNING item_id
-                """, params, Integer.class);
+        if (itemId == null) {
+            itemId = jdbc.queryForObject("""
+                    INSERT INTO RewardItem (campaign_id, name, description)
+                    VALUES (:campaignId, :name, :description)
+                    RETURNING item_id
+                    """, params, Integer.class);
+        } else {
+            params.addValue("itemId", itemId);
+            int updated = jdbc.update("""
+                    UPDATE RewardItem
+                    SET name = :name, description = :description
+                    WHERE campaign_id = :campaignId AND item_id = :itemId
+                    """, params);
+            if (updated == 0) {
+                throw itemNotFound();
+            }
+            // Keep the RewardItem key used by Includes. Removing PhysicalItem also removes Ships.
+            jdbc.update("""
+                    DELETE FROM PhysicalItem WHERE item_id = :itemId
+                    """, params);
+            jdbc.update("""
+                    DELETE FROM DigitalItem WHERE item_id = :itemId
+                    """, params);
+        }
         if (item.weight() == null) {
             jdbc.update("""
                     INSERT INTO DigitalItem (item_id, link) VALUES (:itemId, :link)
@@ -161,6 +183,59 @@ public class RewardRepository {
             }
         }
         return itemId;
+    }
+
+    public void deleteItem(int campaignId, int itemId) {
+        int deleted = jdbc.update("""
+                DELETE FROM RewardItem
+                WHERE campaign_id = :campaignId AND item_id = :itemId
+                """, Map.of("campaignId", campaignId, "itemId", itemId));
+        if (deleted == 0) {
+            throw itemNotFound();
+        }
+    }
+
+    private static NotFoundException itemNotFound() {
+        return new NotFoundException("REWARD_ITEM_NOT_FOUND", "Reward item not found");
+    }
+
+    // S1. Check a saved tier, every tier using a changed item, or the full campaign at review.
+    // A region qualifies only when every included item is digital or ships to that same region.
+    public void requireDeliverableTiers(int campaignId, Integer tierNo, Integer itemId) {
+        var params = new MapSqlParameterSource()
+                .addValue("campaignId", campaignId)
+                .addValue("tierNo", tierNo, Types.INTEGER)
+                .addValue("itemId", itemId, Types.INTEGER);
+        boolean invalid = jdbc.queryForObject("""
+                WITH selected AS (
+                    SELECT t.campaign_id, t.tier_no
+                    FROM RewardTier t
+                    WHERE t.campaign_id = :campaignId
+                      AND (:tierNo IS NULL OR t.tier_no = :tierNo)
+                      AND (:itemId IS NULL OR EXISTS (
+                          SELECT 1 FROM Includes i
+                          WHERE i.campaign_id = t.campaign_id AND i.tier_no = t.tier_no
+                            AND i.item_id = :itemId
+                      ))
+                )
+                SELECT (:itemId IS NULL AND NOT EXISTS (SELECT 1 FROM selected))
+                    OR EXISTS (
+                        SELECT tier_no FROM selected
+                        EXCEPT
+                        SELECT t.tier_no
+                        FROM selected t
+                        JOIN Includes i USING (campaign_id, tier_no)
+                        CROSS JOIN ShippingRegion r
+                        LEFT JOIN DigitalItem d ON d.item_id = i.item_id
+                        LEFT JOIN Ships s ON s.item_id = i.item_id AND s.region_id = r.region_id
+                        GROUP BY t.tier_no, r.region_id
+                        HAVING COUNT(*) = COUNT(d.item_id) + COUNT(s.item_id)
+                    )
+                """, params, Boolean.class);
+        if (invalid) {
+            throw new ConflictException("INVALID_REWARD_TIERS",
+                    "Provide at least one tier. Each tier needs items with a common shipping region");
+        }
     }
 
     // The campaign row is locked in requireEditor before numbering tiers.

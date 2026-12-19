@@ -20,6 +20,8 @@ import com.crowdfunding.backend.features.campaign.repository.CampaignRepository;
 import com.crowdfunding.backend.features.category.service.CategoryService;
 import com.crowdfunding.backend.features.notification.model.NotificationType;
 import com.crowdfunding.backend.features.notification.service.NotificationService;
+import com.crowdfunding.backend.features.pledge.service.PledgeReleaseService;
+import com.crowdfunding.backend.features.reward.repository.RewardRepository;
 import com.crowdfunding.backend.features.user.service.UserService;
 import com.crowdfunding.backend.security.AuthUser;
 import java.util.List;
@@ -36,13 +38,18 @@ public class CampaignService {
     private final UserService userService;
     private final NotificationService notificationService;
     private final CategoryService categoryService;
+    private final RewardRepository rewardRepository;
+    private final PledgeReleaseService pledgeReleaseService;
 
     public CampaignService(CampaignRepository campaignRepository, UserService userService,
-                           NotificationService notificationService, CategoryService categoryService) {
+                           NotificationService notificationService, CategoryService categoryService,
+                           RewardRepository rewardRepository, PledgeReleaseService pledgeReleaseService) {
         this.campaignRepository = campaignRepository;
         this.userService = userService;
         this.notificationService = notificationService;
         this.categoryService = categoryService;
+        this.rewardRepository = rewardRepository;
+        this.pledgeReleaseService = pledgeReleaseService;
     }
 
     @Transactional(readOnly = true)
@@ -120,6 +127,7 @@ public class CampaignService {
     @Transactional
     public void submit(int campaignId, int userId) {
         requireEditor(campaignId, userId);
+        rewardRepository.requireDeliverableTiers(campaignId, null, null);
         campaignRepository.submit(campaignId);
     }
 
@@ -132,6 +140,10 @@ public class CampaignService {
         if (!request.approve() && (request.reason() == null || request.reason().isBlank())) {
             throw new BadRequestException("REJECTION_REASON_REQUIRED", "Rejection requires a reason");
         }
+        // Older pending campaigns can contain tiers saved before delivery checks were added.
+        if (request.approve()) {
+            rewardRepository.requireDeliverableTiers(campaignId, null, null);
+        }
         campaignRepository.review(campaignId, adminId, request);
         NotificationType type = request.approve()
                 ? NotificationType.CAMPAIGN_APPROVED : NotificationType.CAMPAIGN_REJECTED;
@@ -139,7 +151,7 @@ public class CampaignService {
         notificationService.notifyTeam(campaignId, type, request.approve() ? "Campaign approved" : request.reason());
     }
 
-    /** BE3 calls this before moving HELD pledges, inside its settlement or suspension transaction. */
+    /** The campaign lock serializes suspension with pledge confirmation and deadline settlement. */
     @Transactional
     public void changeStatus(int campaignId, String status) {
         campaignRepository.access(campaignId, 0, true);
@@ -150,6 +162,12 @@ public class CampaignService {
             default -> throw new BadRequestException("INVALID_TERMINAL_STATUS", "Unknown terminal status");
         };
         campaignRepository.transition(campaignId, status);
+        if (type == NotificationType.CAMPAIGN_SUSPENDED) {
+            // releasePledges also notifies the backers while their pledges are still HELD.
+            pledgeReleaseService.releasePledges(campaignId, type, "Campaign suspended. Your pledge was released.");
+            notificationService.notifyTeam(campaignId, type, "Campaign suspended by an administrator.");
+            return;
+        }
         String message = "Campaign status: " + status;
         notificationService.notifyTeam(campaignId, type, message);
         notificationService.notifyBackers(campaignId, type, message);
@@ -198,6 +216,22 @@ public class CampaignService {
         } catch (DuplicateKeyException ex) {
             throw new ConflictException("DUPLICATE_STRETCH_GOAL", "Target amount already exists");
         }
+    }
+
+    @Transactional
+    public void editGoal(int campaignId, int userId, int goalNo, StretchGoalRequest goal) {
+        requireEditor(campaignId, userId);
+        try {
+            campaignRepository.editGoal(campaignId, goalNo, goal);
+        } catch (DuplicateKeyException ex) {
+            throw new ConflictException("DUPLICATE_STRETCH_GOAL", "Target amount already exists");
+        }
+    }
+
+    @Transactional
+    public void deleteGoal(int campaignId, int userId, int goalNo) {
+        requireEditor(campaignId, userId);
+        campaignRepository.deleteGoal(campaignId, goalNo);
     }
 
     /** P2 step 4. Call after the pledge and wallet hold, before committing the same transaction. */

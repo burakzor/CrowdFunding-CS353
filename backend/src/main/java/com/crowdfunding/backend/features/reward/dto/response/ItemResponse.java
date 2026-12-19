@@ -8,4 +8,5 @@ public record ItemResponse(
         String name,
         String description,
         BigDecimal weight,
+        String link,
         List<ShippingResponse> shipping) {}
