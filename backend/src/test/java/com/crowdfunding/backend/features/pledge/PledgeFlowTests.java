@@ -1,16 +1,13 @@
 package com.crowdfunding.backend.features.pledge;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.Mockito.doAnswer;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.crowdfunding.backend.features.notification.model.NotificationType;
-import com.crowdfunding.backend.features.pledge.service.CampaignGateway;
+import com.crowdfunding.backend.features.campaign.service.CampaignService;
 import com.crowdfunding.backend.features.pledge.service.DeadlineService;
 import com.crowdfunding.backend.features.pledge.service.PledgeReleaseService;
 import com.crowdfunding.backend.features.wallet.dto.response.WalletResponse;
@@ -25,16 +22,14 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * P2, DL3, DL4 and the shared release. Runs on a database filled with seed.sql;
- * every test rolls back. The campaign feature is replaced by the statements of
- * the design report until it is merged.
+ * P2, DL3, DL4 and the shared release, together with the real campaign feature.
+ * Runs on a database filled with seed.sql; every test rolls back.
  */
 @SpringBootTest(properties = "app.scheduling.enabled=false")
 @AutoConfigureMockMvc
@@ -63,8 +58,8 @@ class PledgeFlowTests {
     @Autowired
     private NamedParameterJdbcTemplate jdbc;
 
-    @MockitoBean
-    private CampaignGateway campaignGateway;
+    @Autowired
+    private CampaignService campaignService;
 
     private int newBacker;
 
@@ -79,21 +74,6 @@ class PledgeFlowTests {
         jdbc.update("INSERT INTO Member (user_id) VALUES (:id)", id);
         jdbc.update("INSERT INTO Backer (user_id) VALUES (:id)", id);
         jdbc.update("INSERT INTO Wallet (member_id, balance) VALUES (:id, 100.00)", id);
-
-        doAnswer(call -> setStatus(call.getArgument(0), "SUCCESSFUL")).when(campaignGateway).markSuccessful(anyInt());
-        doAnswer(call -> setStatus(call.getArgument(0), "FAILED")).when(campaignGateway).markFailed(anyInt());
-        doAnswer(call -> {
-            jdbc.update("""
-                    UPDATE StretchGoal
-                    SET unlocked_at = CURRENT_TIMESTAMP
-                    WHERE campaign_id = :campaignId
-                      AND unlocked_at IS NULL
-                      AND target_amount <= (SELECT SUM(amount) FROM Pledge
-                                            WHERE campaign_id = :campaignId
-                                              AND status IN ('HELD', 'CAPTURED'))
-                    """, Map.of("campaignId", call.<Integer>getArgument(0)));
-            return null;
-        }).when(campaignGateway).unlockStretchGoals(anyInt());
     }
 
     @Test
@@ -146,6 +126,17 @@ class PledgeFlowTests {
     }
 
     @Test
+    void downloadLinksAppearOnceThePledgeIsCollected() throws Exception {
+        mvc.perform(get("/api/pledges").with(member(ELIF)))
+                .andExpect(jsonPath("$[0].campaignId").value(1))
+                .andExpect(jsonPath("$[0].downloads.length()").value(0)) // Still held.
+                .andExpect(jsonPath("$[2].downloads.length()").value(1));
+        mvc.perform(get("/api/pledges/5").with(member(ELIF)))
+                .andExpect(jsonPath("$.downloads[0].name").value("Lifetime License"))
+                .andExpect(jsonPath("$.downloads[0].link").value("https://example.com/downloads/focus-timer"));
+    }
+
+    @Test
     void collectsFundedCampaignOnce() {
         int campaignId = insertOverdueCampaign("110.00");
         BigDecimal before = allMoney();
@@ -189,12 +180,11 @@ class PledgeFlowTests {
 
     @Test
     void suspensionCanUseTheSharedRelease() {
-        setStatus(LAMP, "SUSPENDED");
-        assertThat(pledgeReleaseService.releasePledges(LAMP, NotificationType.CAMPAIGN_SUSPENDED, "Suspended."))
-                .isEqualTo(3);
+        campaignService.changeStatus(LAMP, "SUSPENDED");
+        assertThat(pledgeReleaseService.releasePledges(LAMP)).isEqualTo(3);
         assertWallet(ELIF, "752.00", "48.00");
         assertThat(count("Pledge", LAMP, "REFUNDED")).isEqualTo(3);
-        assertThat(notifications(LAMP, "CAMPAIGN_SUSPENDED")).isEqualTo(3);
+        assertThat(notifications(LAMP, "CAMPAIGN_SUSPENDED")).isEqualTo(5); // 3 backers, creator, 1 team member
     }
 
     /** 110.00 pledged: Can 60.00 and Zeynep 50.00, referred by Elif. Deniz owns it, Mert is in the team. */
@@ -221,12 +211,6 @@ class PledgeFlowTests {
         walletService.hold(CAN, new BigDecimal("60.00"));
         walletService.hold(ZEYNEP, new BigDecimal("50.00"));
         return campaignId;
-    }
-
-    private Object setStatus(int campaignId, String newStatus) {
-        assertThat(jdbc.update("UPDATE Campaign SET status = :status WHERE campaign_id = :id AND status = 'LIVE'",
-                Map.of("status", newStatus, "id", campaignId))).isEqualTo(1);
-        return null;
     }
 
     private ResultActions confirm(String body) throws Exception {

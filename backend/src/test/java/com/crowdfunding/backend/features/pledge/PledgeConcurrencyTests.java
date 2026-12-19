@@ -17,13 +17,17 @@ import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** Real commits, because the locks only matter between transactions. Cleans up after itself. */
 @SpringBootTest(properties = "app.scheduling.enabled=false")
@@ -41,8 +45,11 @@ class PledgeConcurrencyTests {
     @Autowired
     private NamedParameterJdbcTemplate jdbc;
 
-    @MockitoBean
+    @MockitoSpyBean
     private CampaignGateway campaignGateway;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     private int first;
     private int second;
@@ -61,6 +68,7 @@ class PledgeConcurrencyTests {
         jdbc.update("DELETE FROM Pledge WHERE backer_id IN (:ids)", ids);
         jdbc.update("DELETE FROM Users WHERE user_id IN (:ids)", ids);
         setLampLimit(100);
+        setFirstGoal("15000");
     }
 
     @Test
@@ -81,6 +89,24 @@ class PledgeConcurrencyTests {
         assertThatThrownBy(() -> pledge(first, 1)).hasMessage("boom");
         assertThat(held(first)).isEqualByComparingTo("0");
         assertThat(pledgeService.getPledges(first)).isEmpty();
+    }
+
+    @Test
+    void twoPledgesAtTheSameTimeUnlockTheGoalTheyReachTogether() throws Exception {
+        setFirstGoal("250"); // 130 is pledged already; only both pledges of 60 reach it.
+        try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
+            Future<?> other = new TransactionTemplate(transactionManager).execute(tx -> {
+                pledge(first, 1);
+                Future<?> running = pool.submit(() -> pledge(second, 2));
+                // It has to wait for this transaction, otherwise neither pledge sees the other.
+                assertThatThrownBy(() -> running.get(2, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
+                return running;
+            });
+            other.get();
+        }
+        assertThat(jdbc.queryForObject("""
+                SELECT unlocked_at IS NOT NULL FROM StretchGoal WHERE campaign_id = 1 AND goal_no = 1
+                """, Map.of(), Boolean.class)).isTrue();
     }
 
     private List<String> race(int backerA, int tierA, int backerB, int tierB) throws Exception {
@@ -114,6 +140,13 @@ class PledgeConcurrencyTests {
     private void setLampLimit(int limit) {
         jdbc.update("UPDATE RewardTier SET quantity_limit = :limit WHERE campaign_id = 1 AND tier_no = 1",
                 Map.of("limit", limit));
+    }
+
+    private void setFirstGoal(String target) {
+        jdbc.update("""
+                UPDATE StretchGoal SET target_amount = :target, unlocked_at = NULL
+                WHERE campaign_id = 1 AND goal_no = 1
+                """, Map.of("target", new BigDecimal(target)));
     }
 
     private int insertBacker(String name) {

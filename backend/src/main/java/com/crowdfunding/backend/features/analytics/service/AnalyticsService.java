@@ -1,16 +1,24 @@
 package com.crowdfunding.backend.features.analytics.service;
 
+import com.crowdfunding.backend.common.exception.BadRequestException;
 import com.crowdfunding.backend.common.exception.ForbiddenException;
 import com.crowdfunding.backend.common.exception.NotFoundException;
 import com.crowdfunding.backend.config.PlatformProperties;
 import com.crowdfunding.backend.features.analytics.dto.response.CampaignAnalyticsResponse;
+import com.crowdfunding.backend.features.analytics.dto.response.CategoryStatsResponse;
 import com.crowdfunding.backend.features.analytics.dto.response.CreatorRecordResponse;
+import com.crowdfunding.backend.features.analytics.dto.response.PlatformOverviewResponse;
 import com.crowdfunding.backend.features.analytics.dto.response.ReferralAnalyticsResponse;
+import com.crowdfunding.backend.features.analytics.dto.response.TopCreatorResponse;
+import com.crowdfunding.backend.features.analytics.dto.response.TopReferrerResponse;
 import com.crowdfunding.backend.features.analytics.model.CampaignSummary;
 import com.crowdfunding.backend.features.analytics.model.CreatorRecord;
+import com.crowdfunding.backend.features.analytics.model.PlatformTotals;
 import com.crowdfunding.backend.features.analytics.model.ReferralTotal;
 import com.crowdfunding.backend.features.analytics.repository.AnalyticsRepository;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,12 +26,54 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AnalyticsService {
 
+    private static final int MAX_LIMIT = 100;
+
     private final AnalyticsRepository analyticsRepository;
     private final PlatformProperties platformProperties;
 
     public AnalyticsService(AnalyticsRepository analyticsRepository, PlatformProperties platformProperties) {
         this.analyticsRepository = analyticsRepository;
         this.platformProperties = platformProperties;
+    }
+
+    /** For admins. The deliveries are the creators' records added up, so both reports agree. */
+    @Transactional(readOnly = true)
+    public PlatformOverviewResponse getOverview() {
+        PlatformTotals totals = analyticsRepository.findPlatformTotals();
+        List<CreatorRecord> creators = analyticsRepository.findCreatorRecords(null);
+        int deliveries = creators.stream().mapToInt(CreatorRecord::deliveries).sum();
+        int late = creators.stream().mapToInt(CreatorRecord::lateDeliveries).sum();
+        BigDecimal lateRate = deliveries == 0 ? null
+                : BigDecimal.valueOf(100L * late).divide(BigDecimal.valueOf(deliveries), 1, RoundingMode.HALF_UP);
+        return new PlatformOverviewResponse(totals.endedCampaigns(), totals.successfulCampaigns(),
+                totals.successRate(), totals.pledgeCount(), totals.averagePledge(), deliveries, late, lateRate);
+    }
+
+    @Transactional(readOnly = true)
+    public List<CategoryStatsResponse> getCategoryStats(LocalDate from, LocalDate to) {
+        return analyticsRepository.findCategoryStats(from, to).stream()
+                .map(c -> new CategoryStatsResponse(c.categoryId(), c.categoryName(), c.parentName(),
+                        c.endedCampaigns(), c.successfulCampaigns(), c.successRate(),
+                        c.pledgeCount(), c.averagePledge()))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<TopCreatorResponse> getTopCreators(LocalDate from, LocalDate to, int limit) {
+        requireValidLimit(limit);
+        return analyticsRepository.findTopCreators(from, to, limit).stream()
+                .map(c -> new TopCreatorResponse(c.creatorId(), c.creatorName(), c.fundedCampaigns(),
+                        c.backerCount(), c.raised()))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<TopReferrerResponse> getTopReferrers(LocalDate from, LocalDate to, int limit) {
+        requireValidLimit(limit);
+        return analyticsRepository.findTopReferrers(from, to, limit, platformProperties.referralRate()).stream()
+                .map(r -> new TopReferrerResponse(r.referrerId(), r.referrerName(), r.referredPledges(),
+                        r.referredAmount(), r.earnedCredit()))
+                .toList();
     }
 
     /** For admins: every creator, the least reliable first. */
@@ -82,7 +132,13 @@ public class AnalyticsService {
     }
 
     private static CreatorRecordResponse toResponse(CreatorRecord r) {
-        return new CreatorRecordResponse(r.creatorId(), r.creatorName(), r.shipments(), r.lateShipments(),
-                r.lateRate(), r.confirmedReports(), r.reliability());
+        return new CreatorRecordResponse(r.creatorId(), r.creatorName(), r.endedCampaigns(),
+                r.successfulCampaigns(), r.successRate(), r.deliveries(), r.lateDeliveries(), r.lateRate(), r.confirmedReports(), r.reliability());
+    }
+
+    private static void requireValidLimit(int limit) {
+        if (limit < 1 || limit > MAX_LIMIT) {
+            throw new BadRequestException("INVALID_LIMIT", "limit must be between 1 and " + MAX_LIMIT);
+        }
     }
 }

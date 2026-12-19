@@ -12,6 +12,7 @@ import com.crowdfunding.backend.features.pledge.dto.response.ReferrerResponse;
 import com.crowdfunding.backend.features.pledge.dto.response.ShippingOptionResponse;
 import com.crowdfunding.backend.features.pledge.model.CampaignTotals;
 import com.crowdfunding.backend.features.pledge.model.Pledge;
+import com.crowdfunding.backend.features.pledge.model.PledgeDownload;
 import com.crowdfunding.backend.features.pledge.model.PledgeRule;
 import com.crowdfunding.backend.features.pledge.model.PledgeValidation;
 import com.crowdfunding.backend.features.pledge.repository.PledgeRepository;
@@ -19,6 +20,8 @@ import com.crowdfunding.backend.features.wallet.service.WalletService;
 import java.math.BigDecimal;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -113,15 +116,17 @@ public class PledgeService {
 
     @Transactional(readOnly = true)
     public List<PledgeResponse> getPledges(int backerId) {
+        Map<Integer, List<PledgeDownload>> downloads = pledgeRepository.findDownloads(backerId, null).stream()
+                .collect(Collectors.groupingBy(PledgeDownload::campaignId));
         return pledgeRepository.findByBacker(backerId).stream()
-                .map(PledgeService::toResponse)
+                .map(p -> toResponse(p, downloads.getOrDefault(p.campaignId(), List.of())))
                 .toList();
     }
 
     @Transactional(readOnly = true)
     public PledgeResponse getPledge(int backerId, int campaignId) {
         return pledgeRepository.findOne(backerId, campaignId)
-                .map(PledgeService::toResponse)
+                .map(p -> toResponse(p, pledgeRepository.findDownloads(backerId, campaignId)))
                 .orElseThrow(() -> new NotFoundException("PLEDGE_NOT_FOUND", "You have not backed this campaign"));
     }
 
@@ -138,10 +143,11 @@ public class PledgeService {
         return new BusinessRuleException(rule.name(), rule.message());
     }
 
-    private static PledgeResponse toResponse(Pledge p) {
+    private static PledgeResponse toResponse(Pledge p, List<PledgeDownload> downloads) {
         return new PledgeResponse(p.campaignId(), p.campaignTitle(), p.campaignStatus(), p.deadline(),
                 p.tierNo(), p.tierTitle(), p.regionId(), p.regionName(), p.amount(), p.pledgeDate(),
-                p.status(), p.referrerName());
+                p.status(), p.referrerName(),
+                downloads.stream().map(d -> new PledgeResponse.Download(d.name(), d.link())).toList());
     }
 
     private static PledgeCheckResponse.Check toCheck(PledgeRule rule, boolean passed) {

@@ -8,7 +8,7 @@ derlenmemesi ya da yanlış çalışmasıdır. Bu dosya o bağlantıları listel
 
 Durumlar:
 - **Var**: kod şu an bu branch'te mevcut.
-- **Merge bekliyor**: arkadaşımız yazdığını söyledi, bu branch'te henüz yok, imzası doğrulanmadı.
+- **Eksik**: henüz kimse yazmadı.
 
 Java yolları `backend/src/main/java/com/crowdfunding/backend/` altına,
 SQL yolları `backend/src/main/resources/db/` altına göredir.
@@ -17,50 +17,40 @@ SQL yolları `backend/src/main/resources/db/` altına göredir.
 
 | Dosya | Kısım | BE3'te kullanılacağı yer | Durum |
 |---|---|---|---|
-| `features/campaign/service/` (dosya adı merge sonrası netleşecek) | `unlockStretchGoals` | `pledge`: pledge onayı (P2, 4. adım) | Merge bekliyor |
-| aynı | `changeStatus` → `SUCCESSFUL` | `pledge`: deadline işi (DL3, 1. adım) | Merge bekliyor |
-| aynı | `changeStatus` → `FAILED` | `pledge`: deadline işi (DL4, 1. adım) | Merge bekliyor |
-| `features/notification/service/NotificationService.java` | `notifyBackers(campaignId, type, message)` | `pledge`: deadline işi ve pledge iadesi | Var |
-| aynı | `notifyTeam(campaignId, type, message)` | `pledge`: deadline işi | Var |
-| aynı | `notify(memberId, campaignId, type, message)` | `fulfillment`: teslimat raporu sonuçlanınca | Var |
-| `features/notification/model/NotificationType.java` | `CAMPAIGN_FUNDED`, `CAMPAIGN_FAILED`, `REPORT_RESOLVED` | `pledge`, `fulfillment` | Var |
+| `features/campaign/service/CampaignService.java` | `void unlockStretchGoals(int campaignId)` | `pledge`: pledge onayı (P2, 4. adım) | Var |
+| aynı | `void changeStatus(int campaignId, String status)`, `"SUCCESSFUL"` | `pledge`: deadline işi (DL3) | Var |
+| aynı | `changeStatus`, `"FAILED"` | `pledge`: deadline işi (DL4) | Var |
+| `features/notification/service/NotificationService.java` | `notify(memberId, campaignId, type, message)` | `fulfillment`: teslimat raporu sonuçlanınca | Var |
+| `features/notification/model/NotificationType.java` | `REPORT_RESOLVED` | `fulfillment` | Var |
 | `config/PlatformProperties.java` | `platformFeeRate`, `referralRate` | `pledge`: deadline işi (DL3) | Var |
 | `config/SchedulingConfig.java` | `@Scheduled` desteği | `pledge`: deadline işi | Var |
 | `security/AuthUser.java` | `userId()` | Tüm BE3 controller'ları | Var |
 | `common/exception/`, `common/response/` | Hata sınıfları, `PageResponse` | Tüm BE3 modülleri | Var |
 
-`notifyBackers` yalnızca `HELD` pledge'lere bildirim gönderir. Bu yüzden pledge
-durumu değişmeden **önce** çağrılmalıdır.
+### Campaign bağlantısı: `features/pledge/service/CampaignGateway.java`
 
-### Merge sonrası bağlanacak tek dosya: `features/pledge/service/CampaignGateway.java`
+Pledge modülü campaign metotlarını yalnızca bu dosyadan çağırır. Bağlantı yapıldı ve
+gerçek campaign koduyla test edildi. Campaign tarafında şunlar değişirse BE3 bozulur:
 
-Pledge modülü campaign metotlarını yalnızca bu dosyadan çağırır. Üç metodun içi
-merge sonrası gerçek çağrılarla değiştirilecek, başka dosya değişmeyecek:
-
-| `CampaignGateway` metodu | Çağıracağı kod | Merge öncesi davranış |
-|---|---|---|
-| `unlockStretchGoals` | campaign `unlockStretchGoals` | Log'a uyarı yazar, pledge normal kaydedilir |
-| `markSuccessful` | campaign `changeStatus` → `SUCCESSFUL` | Hata verir, deadline işlemi geri alınır, para hareket etmez |
-| `markFailed` | campaign `changeStatus` → `FAILED` | Aynı |
-
-### Campaign metotları için merge sonrası kontrol
-- [ ] `changeStatus`, kampanya beklenen durumda (`LIVE`) değilse güncelleme yapmıyor ve bunu çağırana bildiriyor. Aksi hâlde ödeme iki kez yapılabilir.
-- [ ] İki metot da çağıranın transaction'ına katılıyor (`REQUIRES_NEW` değil).
-- [ ] `unlockStretchGoals`, toplamı hesaplamadan önce `StretchGoal` satırlarını ayrı bir `SELECT ... FOR UPDATE` ile kilitliyor.
+- `changeStatus`, kampanya `LIVE` değilse hata verir. Ödemenin iki kez yapılmasını bu da önler.
+- `changeStatus` ekibe ve backer'lara bildirimi **kendisi gönderir**. BE3 ayrıca göndermez, yoksa herkes çift bildirim alır.
+- Bildirim yalnızca `HELD` pledge'lere gider. Bu yüzden `changeStatus`, pledge durumu değişmeden **önce** çağrılır.
+- İki metot da çağıranın transaction'ına katılır (`REQUIRES_NEW` olmamalı).
+- `unlockStretchGoals` kendisi kilit almaz. Aynı anda gelen pledge'leri BE3, kampanya satırını `FOR UPDATE` ile kilitleyerek sıraya sokar.
 
 ## 2. Başkalarının çağıracağı, BE3'e ait kod
 
 | Dosya | Kısım | Kullanan | Durum |
 |---|---|---|---|
 | `features/wallet/service/WalletService.java` | `createWallet(memberId)` | `features/user/service/AuthService.java`, `register` | Var, imzası değişmemeli |
-| `features/pledge/service/PledgeReleaseService.java` | `releasePledges(campaignId, type, backerMessage)` | `campaign`: kampanyayı askıya alma | Var |
+| `features/pledge/service/PledgeReleaseService.java` | `int releasePledges(int campaignId)` | Kampanyayı askıya alma | Var, henüz çağıran yok |
 
-Askıya alma sırası, tek transaction içinde:
-1. Kampanya durumu `SUSPENDED` yapılır.
-2. `releasePledges(campaignId, NotificationType.CAMPAIGN_SUSPENDED, mesaj)` çağrılır. Parayı iade eder, backer'lara bildirim gönderir, pledge'leri `REFUNDED` yapar.
+### Eksik: kampanyayı askıya alma
 
-`PledgeReleaseService`, campaign servisini çağırmaz. Çağırırsa Spring'de döngüsel
-bağımlılık oluşur ve uygulama açılmaz.
+Proje şartı 3a, adminin kampanyayı askıya alıp bekleyen pledge'leri iade edebilmesini istiyor.
+İki parça da hazır ama bunları çağıran bir admin ucu yok. Sırası, tek transaction içinde:
+1. `CampaignService.changeStatus(campaignId, "SUSPENDED")`: durumu değiştirir ve bildirimleri gönderir.
+2. `PledgeReleaseService.releasePledges(campaignId)`: parayı iade eder ve pledge'leri `REFUNDED` yapar.
 
 ## 3. Ortak SQL dosyaları
 
@@ -76,7 +66,7 @@ BE3 bu dosyaları değiştirmeden kullanır. Yapıları değişirse BE3 sorgular
 | `schema/04_reward.sql` | `RewardTier`, `Includes`, `PhysicalItem`, `ShippingRegion`, `Ships` | `pledge`: S1, S3, P4; `fulfillment`: tahmini teslimat |
 
 `analytics` yalnızca okur, hiçbir tabloya yazmaz. Başkalarına ait olanlardan `Creator`,
-`Users`, `Campaign`, `RewardTier`, `Includes`, `Ships` ve `CampaignProgress`'i kullanır.
+`Users`, `Category`, `Campaign`, `RewardTier`, `Includes`, `Ships` ve `CampaignProgress`'i kullanır.
 
 ## 4. URL'ler
 
@@ -89,28 +79,33 @@ BE3 bu dosyaları değiştirmeden kullanır. Yapıları değişirse BE3 sorgular
 
 ### Creator güvenilirlik skoru (`analytics`)
 
-Formül tasarım raporunda yok. BE3 şunu uyguladı:
+Proje şartı 3b skorun başarı oranı, zamanında teslimat ve onaylanmış raporlardan
+hesaplanmasını istiyor, ama formül vermiyor. BE3 şunu uyguladı:
 
-> **Skor = 100 − geç teslimat yüzdesi − onaylanmış rapor yüzdesi** (en az 0, tam sayıya yuvarlanır)
+> **Skor = başarı yüzdesi − geç teslimat yüzdesi − onaylanmış rapor yüzdesi** (en az 0, tam sayıya yuvarlanır)
 
-- İki yüzde de creator'ın bütün kampanyalarındaki toplam gönderi sayısına göre hesaplanır.
-- Geç gönderi: tahmini tarihten sonra teslim edilen veya tarihi geçtiği hâlde teslim edilmeyen gönderi.
-- Onaylanmış rapor: yalnızca `RESOLVED` raporlar. `OPEN`, `IN_REVIEW` ve `REJECTED` sayılmaz.
-- Hiç gönderisi olmayan creator'ın skoru `null` döner; frontend bunu "henüz skor yok" gibi göstermeli.
+- Başarı yüzdesi: biten kampanyalar (`SUCCESSFUL`, `FAILED`, `SUSPENDED`) içinde `SUCCESSFUL` olanlar.
+- Diğer iki yüzde, sonuçlanmış veya tahmini tarihi geçmiş fiziksel ödüllere göre hesaplanır.
+- Geç teslimat: tahmini tarihten sonra gelen, tarihi geçtiği hâlde gelmeyen, kaybolan veya iade edilen ödül. Gönderi hiç oluşturulmamışsa da sayılır.
+- Onaylanmış rapor: yalnızca `RESOLVED` raporlar.
+- Hiç kampanyası bitmemiş creator'ın skoru `null` döner; frontend bunu "henüz skor yok" gibi göstermeli.
 - Kod: `features/analytics/repository/AnalyticsRepository.java`, `findCreatorRecords`.
 - Frontend'deki örnek sayılar (`admin/reports/_lib/sample-data.ts`) bu formülle birebir tutmaz.
-- Proposal'da farklı bir formül varsa yalnızca bu sorgu ve testi değişir.
+
+### Yetkiler
+Anketleri ve gönderileri kampanya sahibi ve **bütün ekip üyeleri** yönetebilir (proje şartı 2e).
+Kabul edilmemiş davet yetki vermez. Ödeme bilgisi içeren kampanya analizini yalnızca sahibi görür.
 
 ### Frontend ile uyuşmayan yerler
 - **Referral linki:** Backend, raporda yazdığı gibi kullanıcı ID'si bekler. Frontend örneği kullanıcı adı taşıyor (`?ref=talhab`).
 - **Gönderi adresi:** Backend, raporda yazdığı gibi adresi backer profilinden kopyalar. Frontend'deki metin anket cevabından alındığını söylüyor.
-- **Gönderi oluşturma:** Gönderiler kendiliğinden oluşmaz. Kampanya sahibinin `POST /api/shipments` çağırması için bir buton gerekir.
+- **Gönderi oluşturma:** Gönderiler kendiliğinden oluşmaz. Ekibin `POST /api/shipments` çağırması için bir buton gerekir.
 
 ### Eksik bildirim tipi
 Anket gönderilince bildirim gitmez, çünkü `NotificationType` ve `12_notification.sql` içinde anket tipi yok.
 
-## Merge sonrası
-- [ ] `backend` klasöründe `.\mvnw.cmd compile` hatasız çalışıyor.
-- [ ] `CampaignGateway.java` gerçek campaign servisine bağlandı.
-- [ ] `changeStatus` ve `unlockStretchGoals` gerçek imzaları 1. tabloya yazıldı.
-- [ ] Pledge onayı, deadline işi ve askıya alma uçtan uca denendi.
+## Kontrol listesi
+- [x] `CampaignGateway.java` gerçek campaign servisine bağlandı.
+- [x] Pledge onayı, deadline işi ve iade, gerçek campaign koduyla test edildi (119 test).
+- [ ] Askıya alma için admin ucu yazıldı.
+- [ ] Uygulama tarayıcıdan uçtan uca denendi.

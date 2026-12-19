@@ -12,7 +12,6 @@ public record Shipment(
         int shipmentId,
         int campaignId,
         String campaignTitle,
-        int creatorId,
         int backerId,
         String backerName,
         String tierTitle,

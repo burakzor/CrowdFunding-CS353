@@ -17,7 +17,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** A backer reports a delivery problem once per pledge (K5) and an admin decides. */
+/** A backer reports an undelivered reward once per pledge (K5) and an admin decides. */
 @Service
 public class DeliveryReportService {
 
@@ -39,6 +39,12 @@ public class DeliveryReportService {
         }
         if (!pledge.hasPhysicalItem()) {
             throw new BusinessRuleException("NOTHING_TO_SHIP", "This reward has only digital items");
+        }
+        if (pledge.delivered()) {
+            throw new BusinessRuleException("ALREADY_DELIVERED", "This reward is marked as delivered");
+        }
+        if (!pledge.overdue()) {
+            throw new BusinessRuleException("NOT_DUE_YET", "The estimated delivery date has not passed yet");
         }
         try {
             int reportId = reportRepository.insert(backerId, request.campaignId(), request.description().trim());

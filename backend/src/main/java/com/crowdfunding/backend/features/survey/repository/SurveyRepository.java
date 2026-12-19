@@ -3,7 +3,7 @@ package com.crowdfunding.backend.features.survey.repository;
 import com.crowdfunding.backend.features.survey.model.BackerAnswer;
 import com.crowdfunding.backend.features.survey.model.BackerSurvey;
 import com.crowdfunding.backend.features.survey.model.BackerSurveyRow;
-import com.crowdfunding.backend.features.survey.model.CampaignOwner;
+import com.crowdfunding.backend.features.survey.model.CampaignTeamAccess;
 import com.crowdfunding.backend.features.survey.model.QuestionType;
 import com.crowdfunding.backend.features.survey.model.Survey;
 import com.crowdfunding.backend.features.survey.model.SurveyQuestion;
@@ -19,8 +19,8 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class SurveyRepository {
 
-    private static final RowMapper<CampaignOwner> OWNER_MAPPER = (rs, rowNum) -> new CampaignOwner(
-            rs.getInt("creator_id"),
+    private static final RowMapper<CampaignTeamAccess> ACCESS_MAPPER = (rs, rowNum) -> new CampaignTeamAccess(
+            rs.getBoolean("on_team"),
             rs.getString("status"));
 
     private static final RowMapper<Survey> SURVEY_MAPPER = (rs, rowNum) -> new Survey(
@@ -66,13 +66,18 @@ public class SurveyRepository {
         this.jdbc = jdbc;
     }
 
-    public Optional<CampaignOwner> findCampaignOwner(int campaignId) {
+    public Optional<CampaignTeamAccess> findTeamAccess(int campaignId, int userId) {
         String sql = """
-                SELECT creator_id, status
-                FROM Campaign
-                WHERE campaign_id = :campaignId
+                SELECT c.creator_id = :userId
+                       OR EXISTS (SELECT 1
+                                  FROM TeamMember t
+                                  WHERE t.campaign_id = c.campaign_id AND t.member_id = :userId) AS on_team,
+                       c.status
+                FROM Campaign c
+                WHERE c.campaign_id = :campaignId
                 """;
-        return jdbc.query(sql, Map.of("campaignId", campaignId), OWNER_MAPPER).stream().findFirst();
+        return jdbc.query(sql, Map.of("campaignId", campaignId, "userId", userId), ACCESS_MAPPER)
+                .stream().findFirst();
     }
 
     // Two surveys created at the same time would otherwise get the same survey_no. False: no such tier.

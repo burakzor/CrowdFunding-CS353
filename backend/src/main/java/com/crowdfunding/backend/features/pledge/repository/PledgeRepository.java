@@ -1,8 +1,8 @@
 package com.crowdfunding.backend.features.pledge.repository;
 
 import com.crowdfunding.backend.features.pledge.model.CampaignTotals;
-import com.crowdfunding.backend.features.pledge.model.OverdueCampaign;
 import com.crowdfunding.backend.features.pledge.model.Pledge;
+import com.crowdfunding.backend.features.pledge.model.PledgeDownload;
 import com.crowdfunding.backend.features.pledge.model.PledgeValidation;
 import com.crowdfunding.backend.features.pledge.model.Referrer;
 import com.crowdfunding.backend.features.pledge.model.ShippingOption;
@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -62,10 +63,10 @@ public class PledgeRepository {
             rs.getBigDecimal("target_amount"),
             rs.getObject("unlocked_at", OffsetDateTime.class));
 
-    private static final RowMapper<OverdueCampaign> OVERDUE_MAPPER = (rs, rowNum) -> new OverdueCampaign(
+    private static final RowMapper<PledgeDownload> DOWNLOAD_MAPPER = (rs, rowNum) -> new PledgeDownload(
             rs.getInt("campaign_id"),
-            rs.getString("title"),
-            rs.getBoolean("funded"));
+            rs.getString("name"),
+            rs.getString("link"));
 
     private final NamedParameterJdbcTemplate jdbc;
 
@@ -183,10 +184,11 @@ public class PledgeRepository {
                 .stream().findFirst();
     }
 
-    // P2 step 0a: the campaign cannot leave LIVE until the pledge commits.
+    // P2 step 0a: the campaign cannot leave LIVE until the pledge commits. The report uses FOR SHARE, but
+    // then two pledges at the same time do not see each other's amount and can miss a stretch goal.
     public void lockCampaignForPledge(int campaignId) {
         String sql = """
-                SELECT campaign_id FROM Campaign WHERE campaign_id = :campaignId FOR SHARE
+                SELECT campaign_id FROM Campaign WHERE campaign_id = :campaignId FOR UPDATE
                 """;
         jdbc.queryForList(sql, Map.of("campaignId", campaignId), Integer.class);
     }
@@ -255,6 +257,23 @@ public class PledgeRepository {
     }
 
     // P3.
+    // Only collected pledges give access to the links. Null campaignId: every campaign.
+    public List<PledgeDownload> findDownloads(int backerId, Integer campaignId) {
+        String sql = """
+                SELECT p.campaign_id, ri.name, d.link
+                FROM Pledge p
+                INNER JOIN Includes i ON i.campaign_id = p.campaign_id AND i.tier_no = p.tier_no
+                INNER JOIN RewardItem ri ON ri.item_id = i.item_id
+                INNER JOIN DigitalItem d ON d.item_id = i.item_id
+                WHERE p.backer_id = :backerId AND p.status = 'CAPTURED'
+                  AND (CAST(:campaignId AS INT) IS NULL OR p.campaign_id = :campaignId)
+                ORDER BY p.campaign_id, ri.name
+                """;
+        return jdbc.query(sql, new MapSqlParameterSource()
+                .addValue("backerId", backerId)
+                .addValue("campaignId", campaignId), DOWNLOAD_MAPPER);
+    }
+
     public CampaignTotals findTotals(int campaignId) {
         String sql = """
                 SELECT current_amount, backer_count, progress_pct
@@ -289,7 +308,7 @@ public class PledgeRepository {
         return jdbc.query(sql, Map.of("campaignId", campaignId), UNLOCKED_GOAL_MAPPER);
     }
 
-    // The campaigns of DL1 and DL2 together; findOutcome tells them apart once the campaign is locked.
+    // The campaigns of DL1 and DL2 together; reachedGoal tells them apart once the campaign is locked.
     public List<Integer> findOverdueCampaignIds() {
         String sql = """
                 SELECT campaign_id
@@ -313,16 +332,15 @@ public class PledgeRepository {
     }
 
     // The goal comparison of DL1 and DL2. A campaign without pledges is not funded.
-    public OverdueCampaign findOutcome(int campaignId) {
+    public boolean reachedGoal(int campaignId) {
         String sql = """
-                SELECT c.campaign_id, c.title,
-                       COALESCE(SUM(p.amount), 0) >= c.funding_goal AS funded
+                SELECT COALESCE(SUM(p.amount), 0) >= c.funding_goal
                 FROM Campaign c
                 LEFT OUTER JOIN Pledge p ON p.campaign_id = c.campaign_id AND p.status = 'HELD'
                 WHERE c.campaign_id = :campaignId
-                GROUP BY c.campaign_id, c.title, c.funding_goal
+                GROUP BY c.campaign_id, c.funding_goal
                 """;
-        return jdbc.queryForObject(sql, Map.of("campaignId", campaignId), OVERDUE_MAPPER);
+        return jdbc.queryForObject(sql, Map.of("campaignId", campaignId), Boolean.class);
     }
 
     // DL3 step 2.

@@ -18,7 +18,9 @@ public class DeliveryReportRepository {
 
     private static final RowMapper<ReportEligibility> ELIGIBILITY_MAPPER = (rs, rowNum) -> new ReportEligibility(
             rs.getBoolean("collected"),
-            rs.getBoolean("has_physical_item"));
+            rs.getBoolean("has_physical_item"),
+            rs.getBoolean("delivered"),
+            rs.getBoolean("overdue"));
 
     private static final RowMapper<DeliveryReport> REPORT_MAPPER = (rs, rowNum) -> new DeliveryReport(
             rs.getInt("report_id"),
@@ -53,8 +55,17 @@ public class DeliveryReportRepository {
                                FROM Includes i
                                INNER JOIN PhysicalItem pi ON pi.item_id = i.item_id
                                WHERE i.campaign_id = p.campaign_id AND i.tier_no = p.tier_no)
-                           AS has_physical_item
+                           AS has_physical_item,
+                       COALESCE(sh.status = 'DELIVERED', FALSE) AS delivered,
+                       COALESCE(sh.status IN ('LOST', 'RETURNED'), FALSE)
+                           OR COALESCE(e.estimated_delivery < CURRENT_DATE, FALSE) AS overdue
                 FROM Pledge p
+                LEFT OUTER JOIN Shipment sh ON sh.backer_id = p.backer_id AND sh.campaign_id = p.campaign_id
+                LEFT OUTER JOIN LATERAL (
+                    SELECT MAX(s.estimated_delivery_date) AS estimated_delivery
+                    FROM Includes i
+                    INNER JOIN Ships s ON s.item_id = i.item_id AND s.region_id = p.region_id
+                    WHERE i.campaign_id = p.campaign_id AND i.tier_no = p.tier_no) e ON TRUE
                 WHERE p.backer_id = :backerId AND p.campaign_id = :campaignId
                 """;
         return jdbc.query(sql, Map.of("backerId", backerId, "campaignId", campaignId), ELIGIBILITY_MAPPER)
@@ -115,11 +126,11 @@ public class DeliveryReportRepository {
                 .addValue("reportId", reportId), REPORT_MAPPER);
     }
 
-    // 0 rows: another admin changed the status meanwhile.
+    // A null note keeps the earlier one. 0 rows: another admin changed the status meanwhile.
     public int updateStatus(int reportId, ReportStatus from, ReportStatus to, String note, int adminId) {
         String sql = """
                 UPDATE DeliveryReport
-                SET status = :to, resolution_note = :note,
+                SET status = :to, resolution_note = COALESCE(CAST(:note AS TEXT), resolution_note),
                     admin_id = :adminId, handled_date = CURRENT_TIMESTAMP
                 WHERE report_id = :reportId AND status = :from
                 """;
