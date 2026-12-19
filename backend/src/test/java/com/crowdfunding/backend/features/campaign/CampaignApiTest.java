@@ -1,5 +1,6 @@
 package com.crowdfunding.backend.features.campaign;
 
+import com.crowdfunding.backend.common.exception.ConflictException;
 import com.crowdfunding.backend.common.exception.GlobalExceptionHandler;
 import com.crowdfunding.backend.common.response.PageResponse;
 import com.crowdfunding.backend.config.PlatformProperties;
@@ -19,6 +20,7 @@ import com.crowdfunding.backend.features.follow.repository.FollowRepository;
 import com.crowdfunding.backend.features.follow.service.FollowService;
 import com.crowdfunding.backend.features.notification.model.NotificationType;
 import com.crowdfunding.backend.features.notification.service.NotificationService;
+import com.crowdfunding.backend.features.pledge.service.PledgeReleaseService;
 import com.crowdfunding.backend.features.reward.controller.RewardController;
 import com.crowdfunding.backend.features.reward.repository.RewardRepository;
 import com.crowdfunding.backend.features.reward.service.RewardService;
@@ -65,11 +67,12 @@ class CampaignApiTest {
     @MockitoBean CommentRepository comments;
     @MockitoBean FollowRepository follows;
     @MockitoBean NotificationService alerts;
+    @MockitoBean PledgeReleaseService releases;
     @MockitoBean UserService users;
     @MockitoBean CategoryService categories;
 
     private static final String TIER = """
-            {"title":"Supporter","minAmount":10.50,"items":[]}
+            {"title":"Supporter","minAmount":10.50,"items":[{"itemId":11,"quantity":1}]}
             """;
     private MockMvc mvc;
 
@@ -103,7 +106,7 @@ class CampaignApiTest {
         mvc.perform(get("/api/campaigns/9")).andExpect(status().isNotFound());
         mvc.perform(get("/api/campaigns/9/tiers").with(member(5))).andExpect(status().isNotFound());
         mvc.perform(get("/api/campaigns/9/items").with(member(2))).andExpect(status().isOk());
-        verify(rewards).items(9);
+        verify(rewards).items(9, true);
     }
 
     @Test
@@ -231,13 +234,13 @@ class CampaignApiTest {
     @Test
     void blankPhysicalLinkAndMissingDescriptionAreNull() throws Exception {
         when(campaigns.access(9, 2, true)).thenReturn(new CampaignAccess(2, "DRAFT", false, false));
-        when(rewards.addItem(eq(9), any())).thenReturn(17);
+        when(rewards.saveItem(eq(9), isNull(), any())).thenReturn(17);
         mvc.perform(post("/api/campaigns/9/items").with(member(2)).contentType(APPLICATION_JSON)
                 .content("""
                         {"name":"Lamp","weight":1.25,"link":"","shipping":[
                          {"regionId":1,"cost":5,"estimatedDeliveryDate":"2099-05-10"}]}
                         """)).andExpect(status().isCreated()).andExpect(jsonPath("$.itemId").value(17));
-        verify(rewards).addItem(eq(9), argThat(item -> item.link() == null && item.description() == null));
+        verify(rewards).saveItem(eq(9), isNull(), argThat(item -> item.link() == null && item.description() == null));
     }
 
     @Test
@@ -252,5 +255,116 @@ class CampaignApiTest {
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.campaignId").value(9));
         mvc.perform(put("/api/campaigns/9").with(member(2)).contentType(APPLICATION_JSON).content(draft))
                 .andExpect(status().isNoContent()).andExpect(content().string(""));
+    }
+    @Test
+    void onlyAnAdminCanSuspend() throws Exception {
+        String url = "/api/admin/campaigns/9/suspend";
+        mvc.perform(post(url)).andExpect(status().isUnauthorized());
+        mvc.perform(post(url).with(member(2))).andExpect(status().isForbidden());
+        verifyNoInteractions(campaigns, releases, alerts);
+        mvc.perform(post(url).with(admin())).andExpect(status().isNoContent());
+        verify(campaigns).transition(9, "SUSPENDED");
+        verify(releases).releasePledges(eq(9), eq(NotificationType.CAMPAIGN_SUSPENDED), anyString());
+        verify(alerts).notifyTeam(eq(9), eq(NotificationType.CAMPAIGN_SUSPENDED), anyString());
+        verifyNoMoreInteractions(alerts);
+    }
+
+    @Test
+    void emptyTierIsRejectedOnCreateAndEdit() throws Exception {
+        String empty = """
+                {"title":"Empty","minAmount":15,"items":[]}
+                """;
+        String url = "/api/campaigns/9/tiers";
+        mvc.perform(post(url).with(member(2)).contentType(APPLICATION_JSON).content(empty))
+                .andExpect(status().isBadRequest());
+        mvc.perform(put(url + "/1").with(member(2)).contentType(APPLICATION_JSON).content(empty))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(rewards, campaigns);
+    }
+
+    @Test
+    void undeliverableTierCannotBeSavedSubmittedOrApproved() throws Exception {
+        when(campaigns.access(9, 2, true)).thenReturn(new CampaignAccess(2, "DRAFT", false, false));
+        when(campaigns.access(9, 1, true)).thenReturn(new CampaignAccess(2, "PENDING_REVIEW", false, false));
+        when(rewards.save(eq(9), isNull(), any())).thenReturn(3);
+        doThrow(new ConflictException("INVALID_REWARD_TIERS", "No shared region"))
+                .when(rewards).requireDeliverableTiers(eq(9), any(), isNull());
+        mvc.perform(post("/api/campaigns/9/tiers").with(member(2)).contentType(APPLICATION_JSON).content(TIER))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("INVALID_REWARD_TIERS"));
+        verify(rewards).requireDeliverableTiers(9, 3, null);
+        mvc.perform(post("/api/campaigns/9/submit").with(member(2))).andExpect(status().isConflict());
+        mvc.perform(post("/api/admin/campaigns/9/review").with(admin()).contentType(APPLICATION_JSON)
+                .content("""
+                        {"approve":true}
+                        """)).andExpect(status().isConflict());
+        verify(rewards, times(2)).requireDeliverableTiers(9, null, null);
+        verify(campaigns, never()).submit(9);
+        verify(campaigns, never()).review(anyInt(), anyInt(), any());
+        verifyNoInteractions(alerts);
+    }
+
+    @Test
+    void editorCanRepairGoalsButCannotChangeLiveOnes() throws Exception {
+        when(campaigns.access(9, 3, true)).thenReturn(new CampaignAccess(2, "REJECTED", true, true));
+        when(campaigns.access(9, 4, true)).thenReturn(new CampaignAccess(2, "DRAFT", false, true));
+        when(campaigns.access(9, 2, true)).thenReturn(new CampaignAccess(2, "LIVE", false, false));
+        String url = "/api/campaigns/9/goals/3";
+        String goal = """
+                {"description":"Extra color","targetAmount":2000}
+                """;
+        mvc.perform(put(url).with(member(3)).contentType(APPLICATION_JSON).content(goal))
+                .andExpect(status().isNoContent());
+        mvc.perform(delete(url).with(member(3))).andExpect(status().isNoContent());
+        mvc.perform(delete(url).with(member(4))).andExpect(status().isForbidden());
+        mvc.perform(put(url).with(member(2)).contentType(APPLICATION_JSON).content(goal))
+                .andExpect(status().isConflict());
+        verify(campaigns).editGoal(eq(9), eq(3), any());
+        verify(campaigns).deleteGoal(9, 3);
+    }
+
+    @Test
+    void teamCanSeeItemLinksButPublicAndOtherMembersCannot() throws Exception {
+        when(campaigns.access(eq(9), anyInt(), eq(false))).thenReturn(new CampaignAccess(2, "LIVE", false, false));
+        when(campaigns.access(9, 3, false)).thenReturn(new CampaignAccess(2, "LIVE", false, true));
+        String url = "/api/campaigns/9/items";
+        mvc.perform(get(url)).andExpect(status().isOk());
+        mvc.perform(get(url).with(member(4))).andExpect(status().isOk());
+        mvc.perform(get(url).with(member(2))).andExpect(status().isOk());
+        mvc.perform(get(url).with(member(3))).andExpect(status().isOk());
+        verify(rewards, times(2)).items(9, false);
+        verify(rewards, times(2)).items(9, true);
+    }
+
+    @Test
+    void itemChangesRequireAnEditorAndRecheckAffectedTiers() throws Exception {
+        when(campaigns.access(9, 2, true)).thenReturn(new CampaignAccess(2, "DRAFT", false, false));
+        when(campaigns.access(9, 4, true)).thenReturn(new CampaignAccess(2, "DRAFT", false, true));
+        String url = "/api/campaigns/9/items/7";
+        String item = """
+                {"name":"Guide","link":"https://example.org/guide","shipping":[]}
+                """;
+        mvc.perform(put(url).with(member(4)).contentType(APPLICATION_JSON).content(item))
+                .andExpect(status().isForbidden());
+        mvc.perform(delete(url).with(member(4))).andExpect(status().isForbidden());
+        verifyNoInteractions(rewards);
+        mvc.perform(put(url).with(member(2)).contentType(APPLICATION_JSON).content(item))
+                .andExpect(status().isNoContent());
+        mvc.perform(delete(url).with(member(2))).andExpect(status().isNoContent());
+        verify(rewards).saveItem(eq(9), eq(7), any());
+        verify(rewards).requireDeliverableTiers(9, null, 7);
+        verify(rewards).deleteItem(9, 7);
+    }
+
+    @Test
+    void ownerIsATagTarget() throws Exception {
+        when(campaigns.access(9, 4, false)).thenReturn(new CampaignAccess(2, "LIVE", false, false));
+        when(comments.areTeamMembers(9, Set.of(2))).thenReturn(true);
+        when(comments.add(eq(9), eq(4), any())).thenReturn(37);
+        mvc.perform(post("/api/campaigns/9/comments").with(member(4)).contentType(APPLICATION_JSON)
+                .content("""
+                        {"content":"Question for the owner","tags":[2]}
+                        """)).andExpect(status().isCreated());
+        verify(comments).tag(37, 2);
+        verify(alerts).notify(eq(2), eq(9), eq(NotificationType.TAGGED_IN_COMMENT), anyString());
     }
 }

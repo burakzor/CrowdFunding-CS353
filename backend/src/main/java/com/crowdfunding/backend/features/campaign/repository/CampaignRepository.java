@@ -302,6 +302,41 @@ public class CampaignRepository {
                         "INVALID_STRETCH_GOAL", "Stretch goal must exceed funding goal"));
     }
 
+    public void editGoal(int campaignId, int goalNo, StretchGoalRequest goal) {
+        var params = Map.of("campaignId", campaignId, "goalNo", goalNo,
+                "description", goal.description(), "amount", goal.targetAmount());
+        int updated = jdbc.update("""
+                UPDATE StretchGoal g
+                SET description = :description, target_amount = :amount
+                FROM Campaign c
+                WHERE g.campaign_id = :campaignId AND g.goal_no = :goalNo
+                  AND c.campaign_id = g.campaign_id AND c.funding_goal < :amount
+                """, params);
+        if (updated == 0) {
+            if (jdbc.queryForList("""
+                    SELECT goal_no FROM StretchGoal
+                    WHERE campaign_id = :campaignId AND goal_no = :goalNo
+                    """, params, Integer.class).isEmpty()) {
+                throw goalNotFound();
+            }
+            throw new ConflictException("INVALID_STRETCH_GOAL", "Stretch goal must exceed funding goal");
+        }
+    }
+
+    public void deleteGoal(int campaignId, int goalNo) {
+        int deleted = jdbc.update("""
+                DELETE FROM StretchGoal
+                WHERE campaign_id = :campaignId AND goal_no = :goalNo
+                """, Map.of("campaignId", campaignId, "goalNo", goalNo));
+        if (deleted == 0) {
+            throw goalNotFound();
+        }
+    }
+
+    private static NotFoundException goalNotFound() {
+        return new NotFoundException("STRETCH_GOAL_NOT_FOUND", "Stretch goal not found");
+    }
+
     // P2 step 4. Never count refunded pledges or re-stamp an unlocked goal.
     public void unlock(int campaignId) {
         jdbc.update("""

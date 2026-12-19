@@ -40,13 +40,35 @@ public class RewardService {
 
     @Transactional(readOnly = true)
     public List<ItemResponse> items(int campaignId, AuthUser user) {
-        campaignService.readable(campaignId, user);
-        return rewardRepository.items(campaignId);
+        var access = campaignService.readable(campaignId, user);
+        boolean includeLinks = user != null && (user.userId() == access.owner() || access.team());
+        return rewardRepository.items(campaignId, includeLinks);
     }
 
     @Transactional
     public int addItem(int campaignId, int userId, ItemRequest item) {
         campaignService.requireEditor(campaignId, userId);
+        return saveItem(campaignId, null, item);
+    }
+
+    @Transactional
+    public void editItem(int campaignId, int userId, int itemId, ItemRequest item) {
+        campaignService.requireEditor(campaignId, userId);
+        saveItem(campaignId, itemId, item);
+        rewardRepository.requireDeliverableTiers(campaignId, null, itemId);
+    }
+
+    @Transactional
+    public void deleteItem(int campaignId, int userId, int itemId) {
+        campaignService.requireEditor(campaignId, userId);
+        try {
+            rewardRepository.deleteItem(campaignId, itemId);
+        } catch (DataIntegrityViolationException ex) {
+            throw new ConflictException("REWARD_ITEM_IN_USE", "Remove the item from its tiers before deleting it");
+        }
+    }
+
+    private int saveItem(int campaignId, Integer itemId, ItemRequest item) {
         String link = blankToNull(item.link());
         boolean digital = item.weight() == null && link != null && item.shipping().isEmpty();
         boolean physical = item.weight() != null && link == null && !item.shipping().isEmpty();
@@ -57,7 +79,7 @@ public class RewardService {
         ItemRequest normalized = new ItemRequest(item.name(), blankToNull(item.description()),
                 item.weight(), link, item.shipping());
         try {
-            return rewardRepository.addItem(campaignId, normalized);
+            return rewardRepository.saveItem(campaignId, itemId, normalized);
         } catch (DuplicateKeyException ex) {
             throw new ConflictException("DUPLICATE_SHIPPING_REGION", "Specify each shipping region once");
         } catch (DataIntegrityViolationException ex) {
@@ -69,7 +91,9 @@ public class RewardService {
     public int save(int campaignId, int userId, Integer tierNo, TierRequest tier) {
         campaignService.requireEditor(campaignId, userId);
         try {
-            return rewardRepository.save(campaignId, tierNo, tier);
+            int savedTierNo = rewardRepository.save(campaignId, tierNo, tier);
+            rewardRepository.requireDeliverableTiers(campaignId, savedTierNo, null);
+            return savedTierNo;
         } catch (DuplicateKeyException ex) {
             throw new ConflictException("DUPLICATE_TIER_ITEM", "Specify each tier item once");
         } catch (DataIntegrityViolationException ex) {

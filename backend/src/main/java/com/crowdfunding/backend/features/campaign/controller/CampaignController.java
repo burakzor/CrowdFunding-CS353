@@ -18,6 +18,7 @@ import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -94,6 +95,12 @@ public class CampaignController {
         campaignService.review(campaignId, user.userId(), request);
     }
 
+    @PostMapping("/api/admin/campaigns/{campaignId}/suspend")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void suspend(@PathVariable int campaignId) {
+        campaignService.changeStatus(campaignId, "SUSPENDED");
+    }
+
     @PostMapping("/api/campaigns/{campaignId}/invitations/{memberId}")
     @ResponseStatus(HttpStatus.CREATED)
     public InvitationResponse invite(@PathVariable int campaignId,
@@ -128,6 +135,20 @@ public class CampaignController {
             @AuthenticationPrincipal AuthUser user,
             @Valid @RequestBody StretchGoalRequest goal) {
         return new GoalCreatedResponse(campaignService.addGoal(campaignId, user.userId(), goal));
+    }
+
+    @PutMapping("/api/campaigns/{campaignId}/goals/{goalNo}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void editGoal(@PathVariable int campaignId, @PathVariable int goalNo,
+            @AuthenticationPrincipal AuthUser user, @Valid @RequestBody StretchGoalRequest goal) {
+        campaignService.editGoal(campaignId, user.userId(), goalNo, goal);
+    }
+
+    @DeleteMapping("/api/campaigns/{campaignId}/goals/{goalNo}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteGoal(@PathVariable int campaignId, @PathVariable int goalNo,
+            @AuthenticationPrincipal AuthUser user) {
+        campaignService.deleteGoal(campaignId, user.userId(), goalNo);
     }
 
     @GetMapping("/api/campaigns/{campaignId}/team")

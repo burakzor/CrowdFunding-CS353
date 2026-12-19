@@ -6,6 +6,7 @@ import com.crowdfunding.backend.features.campaign.repository.CampaignRepository;
 import com.crowdfunding.backend.features.campaign.service.CampaignService;
 import com.crowdfunding.backend.features.notification.model.NotificationType;
 import com.crowdfunding.backend.features.notification.service.NotificationService;
+import com.crowdfunding.backend.features.pledge.service.PledgeReleaseService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -20,6 +21,7 @@ import static org.mockito.Mockito.*;
 class CampaignFundingTest {
     @Mock CampaignRepository campaigns;
     @Mock NotificationService notifications;
+    @Mock PledgeReleaseService releases;
     @InjectMocks CampaignService service;
 
     @Test
@@ -31,14 +33,22 @@ class CampaignFundingTest {
     }
 
     @Test
-    void suspensionNotifiesTeamAndHeldBackersBeforeRelease() {
-        // BE3 releases the held pledges only after this method returns.
+    void suspensionLocksThenReleasesAndNotifiesTheTeamOnce() {
         service.changeStatus(8, "SUSPENDED");
-        var order = inOrder(campaigns, notifications);
+        var order = inOrder(campaigns, releases, notifications);
         order.verify(campaigns).access(8, 0, true);
         order.verify(campaigns).transition(8, "SUSPENDED");
+        order.verify(releases).releasePledges(eq(8), eq(NotificationType.CAMPAIGN_SUSPENDED), anyString());
         order.verify(notifications).notifyTeam(eq(8), eq(NotificationType.CAMPAIGN_SUSPENDED), anyString());
-        order.verify(notifications).notifyBackers(eq(8), eq(NotificationType.CAMPAIGN_SUSPENDED), anyString());
+        verifyNoMoreInteractions(releases, notifications);
+    }
+
+    @Test
+    void secondSuspensionDoesNotReleaseMoneyAgain() {
+        doThrow(new ConflictException("INVALID_CAMPAIGN_TRANSITION", "Already suspended"))
+                .when(campaigns).transition(8, "SUSPENDED");
+        assertThrows(ConflictException.class, () -> service.changeStatus(8, "SUSPENDED"));
+        verifyNoInteractions(releases, notifications);
     }
 
     @Test
