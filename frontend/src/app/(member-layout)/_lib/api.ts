@@ -29,10 +29,11 @@ export function fetchReminders() {
   return basicFetch('/api/reminders', { schema: z.array(reminderSchema) });
 }
 
-/** The reminder on one campaign, or `null` when the member has none (404 REMINDER_NOT_FOUND). */
+/** The reminder on one campaign, or `null` when the member has none (204 No Content). */
 export async function fetchCampaignReminder(campaignId: number) {
   try {
-    return await basicFetch(`/api/reminders/${campaignId}`, { schema: reminderSchema });
+    const reminder = await basicFetch(`/api/reminders/${campaignId}`, { schema: reminderSchema });
+    return reminder ?? null;
   } catch (error) {
     if (isNotFound(error)) return null;
     throw error;
