@@ -1,5 +1,8 @@
+import Link from 'next/link';
+
 import ButtonLink from '@/components/ui/ButtonLink';
 import ProgressBar from '@/components/ui/ProgressBar';
+import { routes } from '@/constants/routes';
 import { formatCurrency, formatNumber, percentOf } from '@/lib/format';
 
 import type { CampaignDetail } from '../../_lib/types';
@@ -8,12 +11,14 @@ import ReferralLink from './ReferralLink';
 
 interface FundingPanelProps {
   campaign: CampaignDetail;
-  /** When set, disables "Back this campaign" and displays why (from `/eligibility` C7). */
+  /** When set, disables "Back this campaign" and displays why (from `/eligibility` C7 or existing pledge). */
   backBlockedReason?: string | null;
+  /** True when the signed-in member has already pledged to this campaign. */
+  alreadyBacked?: boolean;
 }
 
 /** Desktop funding aside: total, progress, backers, days left, back button, reminder and referral link. */
-export default function FundingPanel({ campaign, backBlockedReason }: FundingPanelProps) {
+export default function FundingPanel({ campaign, backBlockedReason, alreadyBacked }: FundingPanelProps) {
   const { summary } = campaign;
   const pct = percentOf(summary.pledged, summary.goal);
 
@@ -53,9 +58,17 @@ export default function FundingPanel({ campaign, backBlockedReason }: FundingPan
             disabled
             className="h-13 w-full cursor-not-allowed rounded-xl border border-dashed border-field bg-mist text-ui font-semibold text-slate"
           >
-            Back this campaign
+            {alreadyBacked ? 'Already backed' : 'Back this campaign'}
           </button>
           <span className="text-center text-meta font-medium text-amber-text">{backBlockedReason}</span>
+          {alreadyBacked ? (
+            <Link
+              href={routes.myPledges}
+              className="text-center text-meta font-semibold text-primary no-underline hover:underline"
+            >
+              View your pledge →
+            </Link>
+          ) : null}
         </div>
       ) : (
         <ButtonLink key="enabled" href="#rewards" size="xl">
