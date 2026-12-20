@@ -10,6 +10,7 @@ import com.crowdfunding.backend.features.campaign.dto.response.CampaignResponse;
 import com.crowdfunding.backend.features.campaign.dto.response.EligibilityResponse;
 import com.crowdfunding.backend.features.campaign.dto.response.InvitationCandidateResponse;
 import com.crowdfunding.backend.features.campaign.dto.response.InvitationResponse;
+import com.crowdfunding.backend.features.campaign.dto.response.PendingInvitationResponse;
 import com.crowdfunding.backend.features.campaign.dto.response.StretchGoalResponse;
 import com.crowdfunding.backend.features.campaign.dto.response.TeamMemberResponse;
 import com.crowdfunding.backend.features.campaign.model.CampaignAccess;
@@ -39,6 +40,10 @@ public class CampaignRepository {
     private static final RowMapper<InvitationResponse> INVITATION_MAPPER = (rs, rowNum) -> new InvitationResponse(
             rs.getInt("campaign_id"), rs.getString("title"), rs.getInt("member_id"),
             rs.getString("role"), rs.getString("status"));
+    private static final RowMapper<PendingInvitationResponse> PENDING_INVITATION_MAPPER = (rs, rowNum) ->
+            new PendingInvitationResponse(rs.getInt("member_id"), rs.getString("user_name"),
+                    rs.getString("full_name"), rs.getString("role"),
+                    rs.getObject("invited_at", OffsetDateTime.class));
     private static final RowMapper<StretchGoalResponse> GOAL_MAPPER = (rs, rowNum) -> new StretchGoalResponse(
             rs.getInt("goal_no"), rs.getString("description"), rs.getBigDecimal("target_amount"),
             rs.getObject("unlocked_at", OffsetDateTime.class), rs.getString("state"), rs.getBigDecimal("amount_to_go"));
@@ -310,6 +315,15 @@ public class CampaignRepository {
                 WHERE i.member_id = :memberId AND i.status = 'PENDING'
                 ORDER BY i.invited_at DESC, i.campaign_id
                 """, Map.of("memberId", memberId), INVITATION_MAPPER);
+    }
+
+    public List<PendingInvitationResponse> pendingInvitations(int campaignId) {
+        return jdbc.query("""
+                SELECT i.member_id, u.user_name, u.full_name, i.role, i.invited_at
+                FROM TeamInvitation i JOIN Users u ON u.user_id = i.member_id
+                WHERE i.campaign_id = :campaignId AND i.status = 'PENDING'
+                ORDER BY i.invited_at DESC, i.member_id
+                """, Map.of("campaignId", campaignId), PENDING_INVITATION_MAPPER);
     }
 
     public void respond(int campaignId, int memberId, boolean accept) {

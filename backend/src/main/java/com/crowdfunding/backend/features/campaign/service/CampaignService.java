@@ -13,6 +13,7 @@ import com.crowdfunding.backend.features.campaign.dto.response.CampaignResponse;
 import com.crowdfunding.backend.features.campaign.dto.response.EligibilityResponse;
 import com.crowdfunding.backend.features.campaign.dto.response.InvitationCandidateResponse;
 import com.crowdfunding.backend.features.campaign.dto.response.InvitationResponse;
+import com.crowdfunding.backend.features.campaign.dto.response.PendingInvitationResponse;
 import com.crowdfunding.backend.features.campaign.dto.response.StretchGoalResponse;
 import com.crowdfunding.backend.features.campaign.dto.response.TeamMemberResponse;
 import com.crowdfunding.backend.features.campaign.model.CampaignAccess;
@@ -197,9 +198,19 @@ public class CampaignService {
         return campaignRepository.searchInvitees(campaignId, user.userId(), query);
     }
 
+    @Transactional(readOnly = true)
+    public List<PendingInvitationResponse> pendingInvitations(int campaignId, AuthUser user) {
+        // SecurityConfig allows anonymous campaign GETs. Pending invitations are owner-only.
+        if (user == null) {
+            throw new UnauthorizedException("LOGIN_REQUIRED", "Sign in to see the invitations");
+        }
+        requireInvitationOwner(campaignId, user.userId(), false);
+        return campaignRepository.pendingInvitations(campaignId);
+    }
+
     private void requireInvitationOwner(int campaignId, int userId, boolean lock) {
         if (campaignRepository.access(campaignId, userId, lock).owner() != userId) {
-            throw new ForbiddenException("CAMPAIGN_OWNER_REQUIRED", "Only the creator can invite");
+            throw new ForbiddenException("CAMPAIGN_OWNER_REQUIRED", "Only the creator can manage invitations");
         }
     }
 
