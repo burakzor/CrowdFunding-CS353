@@ -7,6 +7,8 @@ export const routes = {
   following: '/following',
   notifications: '/notifications',
   startCampaign: '/start-campaign',
+  /** The campaign editor opened on an existing DRAFT or REJECTED campaign. */
+  editCampaign: (id: number | string) => `/start-campaign?id=${id}`,
   campaign: (id: number | string) => `/campaigns/${id}`,
   campaignComments: (id: number | string) => `/campaigns/${id}/comments`,
   pledge: (id: number | string) => `/campaigns/${id}/pledge`,

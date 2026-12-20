@@ -1,14 +1,13 @@
 'use client';
 
 import QueryErrorMessage from '@/components/features/QueryErrorMessage';
-import Badge from '@/components/ui/Badge';
 import Card from '@/components/ui/Card';
 import Table from '@/components/ui/Table';
 import TableCell from '@/components/ui/TableCell';
 import TableHeaderCell from '@/components/ui/TableHeaderCell';
 
 import { useCreatorRecords } from '../_lib/hooks/useDeliveryReports';
-import { formatRate, reliabilityTone } from '../_lib/utils';
+import { formatRate, hasReliabilityScore, reliabilityTone } from '../_lib/utils';
 
 const SCORE_TONE = {
   good: 'text-primary',
@@ -62,14 +61,15 @@ export default function DeliveryRecordTable() {
                   <TableCell>{formatRate(record.lateRate)}</TableCell>
                   <TableCell>{String(record.confirmedReports)}</TableCell>
                   <TableCell>
-                    {record.reliability === null ? (
-                      <Badge key="no-score" tone="neutral">
-                        No score yet
-                      </Badge>
-                    ) : (
+                    {hasReliabilityScore(record) ? (
                       <strong key="score" className={SCORE_TONE[reliabilityTone(record.reliability)]}>
                         {String(record.reliability)}
                       </strong>
+                    ) : (
+                      <span key="no-score" className="text-slate">
+                        <span aria-hidden="true">—</span>
+                        <span className="sr-only">No score yet</span>
+                      </span>
                     )}
                   </TableCell>
                 </tr>

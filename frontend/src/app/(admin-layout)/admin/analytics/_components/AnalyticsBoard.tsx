@@ -28,7 +28,7 @@ const ALL_TIME: AnalyticsPeriod = { from: '', to: '' };
 export default function AnalyticsBoard() {
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
-  // The last valid period; an inverted range keeps showing the previous results.
+  // The last valid period; while the range is inverted the result tables are hidden.
   const [period, setPeriod] = useState<AnalyticsPeriod>(ALL_TIME);
   const categories = useCategoryStats(period);
   const topCreators = useTopCreators(period);
@@ -86,129 +86,134 @@ export default function AnalyticsBoard() {
         )}
       </Card>
 
-      <Card as="section" className="flex flex-col gap-3.5">
-        <div className="flex flex-wrap items-baseline justify-between gap-2.5">
-          <h2 className="m-0 font-display text-xl font-bold">Performance by category</h2>
-          <span className="text-meta text-slate">Parent categories roll up their subcategories automatically.</span>
-        </div>
-        {categories.isError ? (
-          <QueryErrorMessage error={categories.error} subject="category stats" onRetry={() => void categories.refetch()} />
-        ) : null}
-        <div className="overflow-x-auto" aria-busy={categories.isFetching}>
-          <Table className="min-w-160">
-            <thead>
-              <tr>
-                <TableHeaderCell>Category</TableHeaderCell>
-                <TableHeaderCell>Ended campaigns</TableHeaderCell>
-                <TableHeaderCell>Funded</TableHeaderCell>
-                <TableHeaderCell>Success rate</TableHeaderCell>
-                <TableHeaderCell>Pledges</TableHeaderCell>
-                <TableHeaderCell>Average pledge</TableHeaderCell>
-              </tr>
-            </thead>
-            <tbody>
-              {(categories.data ?? []).map((row) => (
-                <tr key={row.categoryId}>
-                  <TableCell>
-                    <div className="flex items-center gap-2">
-                      <span className={row.parentName ? 'pl-3 text-body' : 'font-semibold text-ink'}>
-                        {row.categoryName}
-                      </span>
-                      {row.parentName ? <Badge tone="neutral">{row.parentName}</Badge> : null}
-                    </div>
-                  </TableCell>
-                  <TableCell>{formatNumber(row.endedCampaigns)}</TableCell>
-                  <TableCell>{formatNumber(row.successfulCampaigns)}</TableCell>
-                  <TableCell className="font-semibold text-primary">{formatNullablePercent(row.successRate)}</TableCell>
-                  <TableCell>{formatNumber(row.pledgeCount)}</TableCell>
-                  <TableCell>
-                    <span translate="no">{formatNullableCurrency(row.averagePledge)}</span>
-                  </TableCell>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
-        </div>
-      </Card>
-
-      <div className="grid items-start gap-6 xl:grid-cols-2">
-        <Card as="section" className="flex flex-col gap-3.5">
-          <div className="flex flex-wrap items-baseline justify-between gap-2.5">
-            <h2 className="m-0 font-display text-xl font-bold">Top creators</h2>
-            <span className="text-meta text-slate">Ranked by gross funds collected</span>
-          </div>
-          {topCreators.isError ? (
-            <QueryErrorMessage error={topCreators.error} subject="top creators" onRetry={() => void topCreators.refetch()} />
-          ) : null}
-          <div className="overflow-x-auto" aria-busy={topCreators.isFetching}>
-            <Table className="min-w-120">
-              <thead>
-                <tr>
-                  <TableHeaderCell>Creator</TableHeaderCell>
-                  <TableHeaderCell>Funded</TableHeaderCell>
-                  <TableHeaderCell>Backers</TableHeaderCell>
-                  <TableHeaderCell>Gross raised</TableHeaderCell>
-                </tr>
-              </thead>
-              <tbody>
-                {(topCreators.data ?? []).map((creator) => (
-                  <tr key={creator.creatorId}>
-                    <TableCell className="font-semibold">
-                      <Link
-                        href={routes.creator(creator.creatorId)}
-                        className="text-ink no-underline hover:text-primary"
-                      >
-                        {creator.creatorName}
-                      </Link>
-                    </TableCell>
-                    <TableCell>{formatNumber(creator.fundedCampaigns)}</TableCell>
-                    <TableCell>{formatNumber(creator.backerCount)}</TableCell>
-                    <TableCell className="font-semibold text-primary">
-                      <span translate="no">{formatCurrency(creator.raised)}</span>
-                    </TableCell>
+      {/* An inverted range shows only the error: the tables would still hold the previous period's results. */}
+      {invalidRange ? null : (
+        <div key="results" className="flex flex-col gap-6">
+          <Card as="section" className="flex flex-col gap-3.5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2.5">
+              <h2 className="m-0 font-display text-xl font-bold">Performance by category</h2>
+              <span className="text-meta text-slate">Parent categories roll up their subcategories automatically.</span>
+            </div>
+            {categories.isError ? (
+              <QueryErrorMessage error={categories.error} subject="category stats" onRetry={() => void categories.refetch()} />
+            ) : null}
+            <div className="overflow-x-auto" aria-busy={categories.isFetching}>
+              <Table className="min-w-160">
+                <thead>
+                  <tr>
+                    <TableHeaderCell>Category</TableHeaderCell>
+                    <TableHeaderCell>Ended campaigns</TableHeaderCell>
+                    <TableHeaderCell>Funded</TableHeaderCell>
+                    <TableHeaderCell>Success rate</TableHeaderCell>
+                    <TableHeaderCell>Pledges</TableHeaderCell>
+                    <TableHeaderCell>Average pledge</TableHeaderCell>
                   </tr>
-                ))}
-              </tbody>
-            </Table>
-          </div>
-        </Card>
+                </thead>
+                <tbody>
+                  {(categories.data ?? []).map((row) => (
+                    <tr key={row.categoryId}>
+                      <TableCell>
+                        <div className="flex items-center gap-2">
+                          <span className={row.parentName ? 'pl-3 text-body' : 'font-semibold text-ink'}>
+                            {row.categoryName}
+                          </span>
+                          {row.parentName ? <Badge tone="neutral">{row.parentName}</Badge> : null}
+                        </div>
+                      </TableCell>
+                      <TableCell>{formatNumber(row.endedCampaigns)}</TableCell>
+                      <TableCell>{formatNumber(row.successfulCampaigns)}</TableCell>
+                      <TableCell className="font-semibold text-primary">{formatNullablePercent(row.successRate)}</TableCell>
+                      <TableCell>{formatNumber(row.pledgeCount)}</TableCell>
+                      <TableCell>
+                        <span translate="no">{formatNullableCurrency(row.averagePledge)}</span>
+                      </TableCell>
+                    </tr>
+                  ))}
+                </tbody>
+              </Table>
+            </div>
+          </Card>
 
-        <Card as="section" className="flex flex-col gap-3.5">
-          <div className="flex flex-wrap items-baseline justify-between gap-2.5">
-            <h2 className="m-0 font-display text-xl font-bold">Top referrers</h2>
-            <span className="text-meta text-slate">2% credit paid on funded pledges</span>
+          <div className="grid items-start gap-6 xl:grid-cols-2">
+            <Card as="section" className="flex flex-col gap-3.5">
+              <div className="flex flex-wrap items-baseline justify-between gap-2.5">
+                <h2 className="m-0 font-display text-xl font-bold">Top creators</h2>
+                <span className="text-meta text-slate">Ranked by gross funds collected</span>
+              </div>
+              {topCreators.isError ? (
+                <QueryErrorMessage error={topCreators.error} subject="top creators" onRetry={() => void topCreators.refetch()} />
+              ) : null}
+              <div className="overflow-x-auto" aria-busy={topCreators.isFetching}>
+                <Table className="min-w-120">
+                  <thead>
+                    <tr>
+                      <TableHeaderCell>Creator</TableHeaderCell>
+                      <TableHeaderCell>Funded</TableHeaderCell>
+                      <TableHeaderCell>Backers</TableHeaderCell>
+                      <TableHeaderCell>Gross raised</TableHeaderCell>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(topCreators.data ?? []).map((creator) => (
+                      <tr key={creator.creatorId}>
+                        <TableCell className="font-semibold">
+                          <Link
+                            href={routes.creator(creator.creatorId)}
+                            className="text-ink no-underline hover:text-primary"
+                          >
+                            {creator.creatorName}
+                          </Link>
+                        </TableCell>
+                        <TableCell>{formatNumber(creator.fundedCampaigns)}</TableCell>
+                        <TableCell>{formatNumber(creator.backerCount)}</TableCell>
+                        <TableCell className="font-semibold text-primary">
+                          <span translate="no">{formatCurrency(creator.raised)}</span>
+                        </TableCell>
+                      </tr>
+                    ))}
+                  </tbody>
+                </Table>
+              </div>
+            </Card>
+
+            <Card as="section" className="flex flex-col gap-3.5">
+              <div className="flex flex-wrap items-baseline justify-between gap-2.5">
+                <h2 className="m-0 font-display text-xl font-bold">Top referrers</h2>
+                <span className="text-meta text-slate">2% credit paid on funded pledges</span>
+              </div>
+              {topReferrers.isError ? (
+                <QueryErrorMessage error={topReferrers.error} subject="top referrers" onRetry={() => void topReferrers.refetch()} />
+              ) : null}
+              <div className="overflow-x-auto" aria-busy={topReferrers.isFetching}>
+                <Table className="min-w-120">
+                  <thead>
+                    <tr>
+                      <TableHeaderCell>Member</TableHeaderCell>
+                      <TableHeaderCell>Pledges</TableHeaderCell>
+                      <TableHeaderCell>Referred volume</TableHeaderCell>
+                      <TableHeaderCell>Credit earned</TableHeaderCell>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(topReferrers.data ?? []).map((referrer) => (
+                      <tr key={referrer.referrerId}>
+                        <TableCell className="font-semibold">{`@${referrer.referrerName}`}</TableCell>
+                        <TableCell>{formatNumber(referrer.referredPledges)}</TableCell>
+                        <TableCell>
+                          <span translate="no">{formatCurrency(referrer.referredAmount)}</span>
+                        </TableCell>
+                        <TableCell className="font-semibold text-primary">
+                          <span translate="no">{formatCurrencyCents(referrer.earnedCredit)}</span>
+                        </TableCell>
+                      </tr>
+                    ))}
+                  </tbody>
+                </Table>
+              </div>
+            </Card>
           </div>
-          {topReferrers.isError ? (
-            <QueryErrorMessage error={topReferrers.error} subject="top referrers" onRetry={() => void topReferrers.refetch()} />
-          ) : null}
-          <div className="overflow-x-auto" aria-busy={topReferrers.isFetching}>
-            <Table className="min-w-120">
-              <thead>
-                <tr>
-                  <TableHeaderCell>Member</TableHeaderCell>
-                  <TableHeaderCell>Pledges</TableHeaderCell>
-                  <TableHeaderCell>Referred volume</TableHeaderCell>
-                  <TableHeaderCell>Credit earned</TableHeaderCell>
-                </tr>
-              </thead>
-              <tbody>
-                {(topReferrers.data ?? []).map((referrer) => (
-                  <tr key={referrer.referrerId}>
-                    <TableCell className="font-semibold">{`@${referrer.referrerName}`}</TableCell>
-                    <TableCell>{formatNumber(referrer.referredPledges)}</TableCell>
-                    <TableCell>
-                      <span translate="no">{formatCurrency(referrer.referredAmount)}</span>
-                    </TableCell>
-                    <TableCell className="font-semibold text-primary">
-                      <span translate="no">{formatCurrencyCents(referrer.earnedCredit)}</span>
-                    </TableCell>
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
-          </div>
-        </Card>
-      </div>
+        </div>
+      )}
     </div>
   );
 }

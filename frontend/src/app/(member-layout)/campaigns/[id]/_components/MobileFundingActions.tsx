@@ -8,6 +8,8 @@ import {
   useSetReminder,
 } from '@/app/(member-layout)/_lib/hooks/useReminders';
 import Button from '@/components/ui/Button';
+import { useCampaignDetail } from '@/hooks/useCampaignResources';
+import { cn } from '@/lib/cn';
 import { errorMessage } from '@/lib/http/error-message';
 
 import ClockIcon from './ClockIcon';
@@ -20,7 +22,7 @@ interface MobileFundingActionsProps {
 /** Hours before the deadline for the one-tap phone reminder (the desktop panel lets you choose). */
 const QUICK_REMINDER_HOURS = 48;
 
-/** Phone layout: one-tap deadline reminder (PUT/DELETE /api/reminders/{id}) and referral-link copy buttons. */
+/** Phone layout: one-tap deadline reminder (PUT/DELETE /api/reminders/{id}, live campaigns only) and referral-link copy. */
 export default function MobileFundingActions({ campaignId, referralLink }: MobileFundingActionsProps) {
   const [copied, setCopied] = useState(false);
   const { data: reminder } = useCampaignReminder(campaignId);
@@ -28,6 +30,9 @@ export default function MobileFundingActions({ campaignId, referralLink }: Mobil
   const remove = useDeleteReminder();
   const reminded = Boolean(reminder && !reminder.isSent);
   const reminderError = save.error ?? remove.error;
+  // Reminders only exist for LIVE campaigns (the backend answers 422 otherwise).
+  const { data: campaign } = useCampaignDetail(campaignId);
+  const canRemind = !campaign || campaign.status === 'LIVE';
 
   function toggleReminder() {
     if (reminded) remove.mutate(campaignId);
@@ -40,17 +45,20 @@ export default function MobileFundingActions({ campaignId, referralLink }: Mobil
   }
 
   return (
-    <div className="grid grid-cols-2 gap-2">
-      <Button
-        variant={reminded ? 'tint' : 'secondary'}
-        aria-pressed={reminded}
-        disabled={save.isPending || remove.isPending}
-        onClick={toggleReminder}
-        className="text-meta"
-      >
-        <ClockIcon className="size-4 text-amber-text" />
-        <span>{reminded ? 'Reminder set' : 'Remind me'}</span>
-      </Button>
+    <div className={cn('grid gap-2', canRemind ? 'grid-cols-2' : 'grid-cols-1')}>
+      {canRemind ? (
+        <Button
+          key="remind"
+          variant={reminded ? 'tint' : 'secondary'}
+          aria-pressed={reminded}
+          disabled={save.isPending || remove.isPending}
+          onClick={toggleReminder}
+          className="text-meta"
+        >
+          <ClockIcon className="size-4 text-amber-text" />
+          <span>{reminded ? 'Reminder set' : 'Remind me'}</span>
+        </Button>
+      ) : null}
       <Button variant="secondary" onClick={copyReferral} className="text-meta">
         <svg
           width="16"

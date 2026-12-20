@@ -20,10 +20,11 @@ const NO_BALANCE = '—';
 export default function WalletLink() {
   const active = usePathname() === routes.wallet;
   const { data: me } = useMe();
-  const { data: wallet } = useWallet({ enabled: Boolean(me) });
+  const isMember = me?.accountType === 'MEMBER';
+  const { data: wallet } = useWallet({ enabled: isMember });
 
-  // Signed out (`me` is null, not just loading): the avatar slot shows Log in instead.
-  if (me === null) return null;
+  // Signed out (`me` is null, not just loading) or an administrator: members only.
+  if (me !== undefined && !isMember) return null;
   const balance = wallet ? formatCurrencyCents(wallet.balance) : NO_BALANCE;
   const shortBalance = wallet ? formatCurrency(wallet.balance) : NO_BALANCE;
 
