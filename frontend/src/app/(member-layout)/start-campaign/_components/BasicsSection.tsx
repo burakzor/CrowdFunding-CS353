@@ -4,32 +4,46 @@ import Card from '@/components/ui/Card';
 import Input from '@/components/ui/Input';
 import Select from '@/components/ui/Select';
 import Textarea from '@/components/ui/Textarea';
+import type { FlatCategory } from '@/lib/catalog/schemas';
 import { cn } from '@/lib/cn';
 
-import { CATEGORY_OPTIONS, SAMPLE_DRAFT } from '../_lib/sample-data';
 import { durationMessage, isValidLength } from '../_lib/utils';
 
 import FormField from './FormField';
 import SectionHeading from './SectionHeading';
 
 interface BasicsSectionProps {
+  title: string;
+  description: string;
+  categoryId: number | '';
+  categories: FlatCategory[];
   goal: string;
-  startDate: string;
   deadline: string;
   lengthDays: number | null;
+  fieldErrors: Record<string, string>;
+  disabled?: boolean;
+  onTitleChange: (value: string) => void;
+  onDescriptionChange: (value: string) => void;
+  onCategoryChange: (value: number) => void;
   onGoalChange: (value: string) => void;
-  onStartDateChange: (value: string) => void;
   onDeadlineChange: (value: string) => void;
 }
 
-/** Step 1: title, description, category, funding goal and run dates with a live length check. */
+/** Step 1: title, description, category, funding goal and deadline with live 60-day check. */
 export default function BasicsSection({
+  title,
+  description,
+  categoryId,
+  categories,
   goal,
-  startDate,
   deadline,
   lengthDays,
+  fieldErrors,
+  disabled,
+  onTitleChange,
+  onDescriptionChange,
+  onCategoryChange,
   onGoalChange,
-  onStartDateChange,
   onDeadlineChange,
 }: BasicsSectionProps) {
   const lengthOk = isValidLength(lengthDays);
@@ -37,49 +51,77 @@ export default function BasicsSection({
   return (
     <Card as="section" className="flex flex-col gap-4">
       <SectionHeading step={1} title="Basics" />
-      <FormField id="title" label="Campaign title" hint="Up to 120 characters.">
-        <Input id="title" name="title" maxLength={120} defaultValue={SAMPLE_DRAFT.title} />
+      <FormField id="title" label="Campaign title" hint={fieldErrors.title || 'Up to 120 characters.'}>
+        <Input
+          id="title"
+          name="title"
+          maxLength={120}
+          value={title}
+          disabled={disabled}
+          invalid={Boolean(fieldErrors.title)}
+          placeholder="e.g. Lumo Smart Desk Lamp"
+          onChange={(event) => onTitleChange(event.target.value)}
+        />
       </FormField>
-      <FormField id="desc" label="Description">
-        <Textarea id="desc" name="description" rows={4} defaultValue={SAMPLE_DRAFT.description} />
+      <FormField id="desc" label="Description" hint={fieldErrors.description}>
+        <Textarea
+          id="desc"
+          name="description"
+          rows={4}
+          value={description}
+          disabled={disabled}
+          placeholder="Describe what you are building, why it matters, and how funds will be used."
+          onChange={(event) => onDescriptionChange(event.target.value)}
+        />
       </FormField>
       <div className="grid gap-3.5 sm:grid-cols-2">
-        <FormField id="cat" label="Category" hint="A subcategory also appears under its parent.">
-          <Select id="cat" name="category" defaultValue={SAMPLE_DRAFT.category} className="w-full">
-            {CATEGORY_OPTIONS.map((category) => (
-              <option key={category} value={category}>
-                {category}
+        <FormField
+          id="cat"
+          label="Category"
+          hint={fieldErrors.categoryId || 'A subcategory also appears under its parent.'}
+        >
+          <Select
+            id="cat"
+            name="categoryId"
+            value={categoryId === '' ? '' : String(categoryId)}
+            disabled={disabled}
+            onChange={(event) => onCategoryChange(Number(event.target.value))}
+            className="w-full"
+          >
+            <option value="" disabled>
+              Select a category…
+            </option>
+            {categories.map((category) => (
+              <option key={category.categoryId} value={category.categoryId}>
+                {category.depth > 0 ? `↳ ${category.name} (${category.parentName})` : category.name}
               </option>
             ))}
           </Select>
         </FormField>
-        <FormField id="goal" label="Funding goal (USD)">
+        <FormField id="goal" label="Funding goal (USD)" hint={fieldErrors.fundingGoal}>
           <Input
             id="goal"
             name="goal"
             type="number"
             min={1}
+            step="0.01"
             value={goal}
+            disabled={disabled}
+            invalid={Boolean(fieldErrors.fundingGoal)}
+            placeholder="10000"
             onChange={(event) => onGoalChange(event.target.value)}
           />
         </FormField>
       </div>
       <div className="grid gap-3.5 sm:grid-cols-2">
-        <FormField id="start" label="Start date" hint="Set when an administrator approves.">
-          <Input
-            id="start"
-            name="startDate"
-            type="date"
-            value={startDate}
-            onChange={(event) => onStartDateChange(event.target.value)}
-          />
-        </FormField>
-        <FormField id="end" label="Deadline">
+        <FormField id="end" label="Deadline" hint={fieldErrors.deadlineDate || 'Up to 60 days from today.'}>
           <Input
             id="end"
             name="deadline"
             type="date"
             value={deadline}
+            disabled={disabled}
+            invalid={Boolean(fieldErrors.deadlineDate)}
             onChange={(event) => onDeadlineChange(event.target.value)}
           />
         </FormField>

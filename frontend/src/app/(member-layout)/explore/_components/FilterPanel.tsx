@@ -1,10 +1,12 @@
 import { cn } from '@/lib/cn';
+import type { FlatCategory } from '@/lib/catalog/schemas';
 
-import { CATEGORY_OPTIONS, DAYS_OPTIONS, FILTER_PANEL_ID, PROGRESS_OPTIONS } from '../_lib/constants';
-import type { CategoryFilter, DaysFilter, ExploreFilters, ProgressFilter } from '../_lib/types';
+import { DAYS_OPTIONS, FILTER_PANEL_ID, PROGRESS_OPTIONS } from '../_lib/constants';
+import type { CategoryFilter, DaysFilter, ExploreFilters, FilterOption, ProgressFilter } from '../_lib/types';
 import FilterOptionGroup from './FilterOptionGroup';
 
 interface FilterPanelProps {
+  categories: FlatCategory[];
   filters: ExploreFilters;
   onCategoryChange: (category: CategoryFilter) => void;
   onProgressChange: (progress: ProgressFilter) => void;
@@ -14,8 +16,9 @@ interface FilterPanelProps {
   className?: string;
 }
 
-/** Category, funding progress and days remaining filters with "Reset all". */
+/** Category tree, funding progress and days remaining filters with "Reset all". */
 export default function FilterPanel({
+  categories,
   filters,
   onCategoryChange,
   onProgressChange,
@@ -23,6 +26,14 @@ export default function FilterPanel({
   onReset,
   className,
 }: FilterPanelProps) {
+  const categoryOptions: FilterOption<number>[] = [
+    { value: 0, label: 'All categories' },
+    ...categories.map((cat) => ({
+      value: cat.categoryId,
+      label: cat.depth > 0 ? `↳ ${cat.name}` : cat.name,
+    })),
+  ];
+
   return (
     <aside
       id={FILTER_PANEL_ID}
@@ -42,12 +53,15 @@ export default function FilterPanel({
           Reset all
         </button>
       </div>
-      <FilterOptionGroup
-        title="Category"
-        options={CATEGORY_OPTIONS}
-        selected={filters.category}
-        onSelect={onCategoryChange}
-      />
+      <div className="flex flex-col gap-2">
+        <FilterOptionGroup
+          title="Category"
+          options={categoryOptions}
+          selected={filters.category ?? 0}
+          onSelect={(value) => onCategoryChange(value === 0 ? null : value)}
+        />
+        <span className="text-meta text-slate">A category also includes its subcategories.</span>
+      </div>
       <div className="h-px bg-line" />
       <FilterOptionGroup
         title="Funding progress"

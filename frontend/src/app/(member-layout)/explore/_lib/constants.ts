@@ -1,16 +1,18 @@
-import { CATEGORIES } from '@/lib/sample-data/campaigns';
+import type { CampaignSort } from '@/lib/campaigns/schemas';
 
-import type { CategoryFilter, DaysFilter, ExploreFilters, FilterOption, ProgressFilter, SortKey } from './types';
+import type { DaysFilter, ExploreFilters, FilterOption, ProgressFilter, SortKey } from './types';
 
-export const DEFAULT_FILTERS: ExploreFilters = { category: 'All', progress: 'any', days: 0 };
+export const DEFAULT_FILTERS: ExploreFilters = { category: null, progress: 'any', days: 0 };
 
 export const DEFAULT_SORT: SortKey = 'ending';
 
-/** The design's Explore filter lists every category except Art (no live Art campaigns yet). */
-export const CATEGORY_OPTIONS: FilterOption<CategoryFilter>[] = [
-  { value: 'All', label: 'All categories' },
-  ...CATEGORIES.filter((category) => category !== 'Art').map((category) => ({ value: category, label: category })),
-];
+export const SORT_TO_API: Record<SortKey, CampaignSort> = {
+  newest: 'NEWEST',
+  ending: 'ENDING_SOON',
+  funded: 'MOST_FUNDED',
+};
+
+export const EXPLORE_PAGE_SIZE = 12;
 
 export const PROGRESS_OPTIONS: FilterOption<ProgressFilter>[] = [
   { value: 'any', label: 'Any progress' },

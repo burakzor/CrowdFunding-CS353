@@ -1,37 +1,49 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 
 import Avatar from '@/components/ui/Avatar';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
 
-import type { CommentAuthor, CommentReply, CommentThread } from '../_lib/types';
+import { createCommentSchema } from '../_lib/schemas';
+import type { CommentThread } from '../_lib/types';
 import CommentMeta from './CommentMeta';
 import CommentReplyItem from './CommentReplyItem';
 
 interface CommentThreadCardProps {
   thread: CommentThread;
-  viewer: CommentAuthor;
+  signedIn: boolean;
+  isReplying?: boolean;
+  onReply: (parentCommentId: number, content: string) => void;
+  onDelete: (commentId: number) => void;
 }
 
-/** A question or comment with its replies and a Reply toggle that opens an inline reply field. */
-export default function CommentThreadCard({ thread, viewer }: CommentThreadCardProps) {
-  const [replies, setReplies] = useState<CommentReply[]>(thread.replies);
-  const [replying, setReplying] = useState(false);
+/** A question or comment with its replies, reply composer, and delete action. */
+export default function CommentThreadCard({
+  thread,
+  signedIn,
+  isReplying,
+  onReply,
+  onDelete,
+}: CommentThreadCardProps) {
+  const [replyOpen, setReplyOpen] = useState(false);
   const [draft, setDraft] = useState('');
+  const [replyError, setReplyError] = useState<string | null>(null);
   const replyFieldId = `reply-${thread.id}`;
 
-  function submitReply() {
-    const text = draft.trim();
-    if (text) {
-      setReplies((current) => [
-        ...current,
-        { id: `${thread.id}-local-${current.length}`, author: viewer, time: 'Just now', text },
-      ]);
+  function handleSubmitReply(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!thread.commentId) return;
+    const parsed = createCommentSchema.safeParse({ content: draft, parentCommentId: thread.commentId });
+    if (!parsed.success) {
+      setReplyError(parsed.error.issues[0]?.message ?? 'Write a reply');
+      return;
     }
+    setReplyError(null);
+    onReply(thread.commentId, parsed.data.content);
     setDraft('');
-    setReplying(false);
+    setReplyOpen(false);
   }
 
   return (
@@ -39,48 +51,64 @@ export default function CommentThreadCard({ thread, viewer }: CommentThreadCardP
       <div className="flex gap-3">
         <Avatar initials={thread.author.initials} tone={thread.author.tone} size="md" />
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <CommentMeta author={thread.author} time={thread.time} />
+          <div className="flex items-center justify-between gap-2">
+            <CommentMeta author={thread.author} time={thread.time} />
+            {thread.canDelete && thread.commentId ? (
+              <button
+                type="button"
+                onClick={() => onDelete(thread.commentId!)}
+                className="cursor-pointer border-0 bg-transparent px-1 text-meta font-semibold text-danger hover:underline"
+              >
+                Delete
+              </button>
+            ) : null}
+          </div>
           <p className="m-0 text-ui leading-normal text-body-strong">
-            {thread.tag ? <span className="font-semibold text-primary">{`@${thread.tag} `}</span> : null}
+            {thread.tag ? <span className="font-semibold text-primary">{`${thread.tag} `}</span> : null}
             <span>{thread.text}</span>
           </p>
-          <button
-            type="button"
-            aria-expanded={replying}
-            aria-controls={replying ? replyFieldId : undefined}
-            onClick={() => setReplying((open) => !open)}
-            className="h-9 cursor-pointer self-start border-0 bg-transparent px-0.5 text-sm font-semibold text-primary hover:text-primary-dark"
-          >
-            {replying ? 'Cancel' : 'Reply'}
-          </button>
+          {signedIn && thread.commentId ? (
+            <button
+              type="button"
+              aria-expanded={replyOpen}
+              aria-controls={replyOpen ? replyFieldId : undefined}
+              onClick={() => setReplyOpen((open) => !open)}
+              className="h-9 cursor-pointer self-start border-0 bg-transparent px-0.5 text-sm font-semibold text-primary hover:text-primary-dark"
+            >
+              {replyOpen ? 'Cancel' : 'Reply'}
+            </button>
+          ) : null}
         </div>
       </div>
-      {replies.length > 0 ? (
+      {thread.replies.length > 0 ? (
         <ul className="m-0 flex list-none flex-col gap-3 p-0">
-          {replies.map((reply) => (
-            <CommentReplyItem key={reply.id} reply={reply} />
+          {thread.replies.map((reply) => (
+            <CommentReplyItem key={reply.id} reply={reply} onDelete={onDelete} />
           ))}
         </ul>
       ) : null}
-      {replying ? (
-        <form
-          className="ml-6 flex gap-2.5 sm:ml-13"
-          onSubmit={(event) => {
-            event.preventDefault();
-            submitReply();
-          }}
-        >
-          <label htmlFor={replyFieldId} className="sr-only">
-            Reply
-          </label>
-          <Input
-            id={replyFieldId}
-            placeholder="Write a reply…"
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            className="flex-1"
-          />
-          <Button type="submit">Reply</Button>
+      {replyOpen ? (
+        <form className="ml-6 flex flex-col gap-1.5 sm:ml-13" onSubmit={handleSubmitReply} noValidate>
+          <div className="flex gap-2.5">
+            <label htmlFor={replyFieldId} className="sr-only">
+              Reply
+            </label>
+            <Input
+              id={replyFieldId}
+              placeholder="Write a reply…"
+              value={draft}
+              invalid={Boolean(replyError)}
+              onChange={(event) => {
+                setDraft(event.target.value);
+                if (replyError) setReplyError(null);
+              }}
+              className="flex-1"
+            />
+            <Button type="submit" disabled={isReplying}>
+              {isReplying ? 'Sending…' : 'Reply'}
+            </Button>
+          </div>
+          {replyError ? <span className="text-meta text-danger">{replyError}</span> : null}
         </form>
       ) : null}
     </li>
