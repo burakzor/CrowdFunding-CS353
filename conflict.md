@@ -79,6 +79,16 @@ BE3 bu dosyaları değiştirmeden kullanır. Yapıları değişirse BE3 sorgular
 - `/api/admin/**` yalnızca admin. Teslimat raporu yönetimi bu yolun altında olacak.
 - Listede olmayan diğer yollar yalnızca `MEMBER` rolüne açık. Cüzdan, pledge ve anket uçları buraya girer.
 
+### Admin kullanıcı yönetimi (`admin-fix` branch'i)
+
+BE3'e ait olmayan iki klasör değişti:
+- `features/user/`: `/api/admin/users` uçları (listeleme, durum değiştirme, admin oluşturma).
+- `security/`: `BlockedAccountFilter` eklendi, `SecurityConfig` onu zincire bağlıyor. Giriş yapmış her istekte
+  `UserService.isBlocked` çağrılır; hesap `ACTIVE` değilse oturum kapanır.
+
+`UserService`, güvenlik ayarı tarafından kullanıldığı için `PasswordEncoder` gibi `SecurityConfig` bean'lerine
+bağlanmamalı. Bağlanırsa döngüsel bağımlılık oluşur ve uygulama açılmaz.
+
 ## 5. Raporda olmayan, ekipçe bilinmesi gereken kararlar
 
 ### Creator güvenilirlik skoru (`analytics`)
@@ -110,6 +120,6 @@ Anket gönderilince bildirim gitmez, çünkü `NotificationType` ve `12_notifica
 
 ## Kontrol listesi
 - [x] `CampaignGateway.java` gerçek campaign servisine bağlandı.
-- [x] Pledge onayı, deadline işi ve iade, gerçek campaign koduyla test edildi (127 test).
+- [x] Pledge onayı, deadline işi ve iade, gerçek campaign koduyla test edildi (139 test).
 - [x] Askıya alma, gerçek admin ucundan test edildi.
 - [ ] Uygulama tarayıcıdan uçtan uca denendi.
