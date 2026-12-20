@@ -118,11 +118,15 @@ export default function StretchGoalsSection({ campaignId, goals, disabled }: Str
           </Button>
         </div>
       ) : null}
-      <span aria-live="polite" className={cn('text-meta', errorMsg || duplicate ? 'text-danger' : 'text-slate')}>
-        {errorMsg ??
-          (duplicate
+      <span
+        aria-live="polite"
+        className={cn('text-meta', !disabled && (errorMsg || duplicate) ? 'text-danger' : 'text-slate')}
+      >
+        {!disabled && errorMsg
+          ? errorMsg
+          : !disabled && duplicate
             ? 'Each stretch goal needs a different target amount.'
-            : 'Goals unlock automatically when pledges pass their target.')}
+            : 'Goals unlock automatically when pledges pass their target.'}
       </span>
     </Card>
   );

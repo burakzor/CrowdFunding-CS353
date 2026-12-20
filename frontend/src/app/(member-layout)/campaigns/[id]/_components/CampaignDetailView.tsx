@@ -1,5 +1,8 @@
 'use client';
 
+import { useQuery } from '@tanstack/react-query';
+
+import { fetchMyPledges } from '@/app/(member-layout)/_lib/api';
 import ButtonLink from '@/components/ui/ButtonLink';
 import Card from '@/components/ui/Card';
 import { routes } from '@/constants/routes';
@@ -7,6 +10,7 @@ import { useMe } from '@/hooks/useAuth';
 import { initialsFromName } from '@/lib/auth/schemas';
 import { avatarToneForId, formatDeadlineDisplay, toCampaignSummary } from '@/lib/campaigns/mappers';
 import { AppError } from '@/lib/http/app-error';
+import { queryKeys } from '@/lib/http/query-keys';
 
 import {
   useCampaignDetail,
@@ -44,7 +48,13 @@ export default function CampaignDetailView({ campaignId }: CampaignDetailViewPro
   const { data: goals } = useCampaignGoals(campaignId);
   const { data: team } = useCampaignTeam(campaignId);
   const { data: tiers } = useCampaignTiers(campaignId);
-  const { data: eligibility } = useCampaignEligibility(campaignId, Boolean(me));
+  const isMember = me?.accountType === 'MEMBER';
+  const { data: eligibility } = useCampaignEligibility(campaignId, isMember);
+  const { data: myPledges } = useQuery({
+    queryKey: queryKeys.pledges.all,
+    queryFn: fetchMyPledges,
+    enabled: isMember,
+  });
 
   if (isLoading) {
     return (
@@ -114,11 +124,21 @@ export default function CampaignDetailView({ campaignId }: CampaignDetailViewPro
     referralLink,
   };
 
+  const existingPledge = myPledges?.find((pledge) => pledge.campaignId === campaignId) ?? null;
+
   let backBlockedReason: string | null = null;
-  if (campaign.status !== 'LIVE' || (eligibility && !eligibility.campaignIsLive)) {
+  if (campaign.status === 'DRAFT') {
+    backBlockedReason = 'Draft — not live yet';
+  } else if (campaign.status === 'PENDING_REVIEW') {
+    backBlockedReason = 'Pending administrator review';
+  } else if (campaign.status === 'REJECTED') {
+    backBlockedReason = 'Revision requested before launch';
+  } else if (campaign.status !== 'LIVE' || (eligibility && !eligibility.campaignIsLive)) {
     backBlockedReason = 'Funding has ended';
   } else if (eligibility && !eligibility.notOwnerOrTeam) {
     backBlockedReason = "You can't back your own campaign";
+  } else if (existingPledge) {
+    backBlockedReason = 'You have already backed this campaign';
   }
 
   const canEditDraft =
@@ -155,7 +175,11 @@ export default function CampaignDetailView({ campaignId }: CampaignDetailViewPro
 
         <div className="contents md:flex md:flex-wrap md:items-stretch md:gap-7">
           <CampaignMedia tone={summary.tone} />
-          <FundingPanel campaign={detail} backBlockedReason={backBlockedReason} />
+          <FundingPanel
+            campaign={detail}
+            backBlockedReason={backBlockedReason}
+            alreadyBacked={Boolean(existingPledge)}
+          />
         </div>
         <div className="px-4 pt-3 md:hidden">
           <MobileFundingSummary campaign={detail} />
