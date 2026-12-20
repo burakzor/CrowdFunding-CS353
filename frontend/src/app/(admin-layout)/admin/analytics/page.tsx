@@ -1,9 +1,12 @@
 import type { Metadata } from 'next';
 
+import AdminAccessGate from '@/app/(admin-layout)/_components/AdminAccessGate';
 import PageTitle from '@/components/ui/PageTitle';
 
 import AnalyticsBoard from './_components/AnalyticsBoard';
 import OverviewMetrics from './_components/OverviewMetrics';
+
+const GATE_TEXT = 'Sign in on the Administrator tab to see platform analytics.';
 
 export const metadata: Metadata = {
   title: 'Platform analytics',
@@ -17,8 +20,10 @@ export default function AdminAnalyticsPage() {
         title="Platform analytics"
         description="Track platform-wide success rates, pledging trends by category, top creators and referral credits."
       />
-      <OverviewMetrics />
-      <AnalyticsBoard />
+      <AdminAccessGate description={GATE_TEXT}>
+        <OverviewMetrics />
+        <AnalyticsBoard />
+      </AdminAccessGate>
     </main>
   );
 }

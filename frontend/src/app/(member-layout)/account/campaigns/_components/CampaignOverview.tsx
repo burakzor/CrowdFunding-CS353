@@ -13,7 +13,7 @@ interface CampaignOverviewProps {
   campaign: MyCampaign;
 }
 
-/** Title, status and the status-specific note (rejection reason, pending review). */
+/** Title, status and the status-specific note or action (Edit draft, rejection reason, pending review). */
 export default function CampaignOverview({ campaign }: CampaignOverviewProps) {
   const status = CAMPAIGN_STATUS[campaign.status];
 
@@ -37,9 +37,14 @@ export default function CampaignOverview({ campaign }: CampaignOverviewProps) {
             <span className="text-sm leading-normal">{campaign.rejectionReason ?? 'No reason was given.'}</span>
           </div>
           <div className="flex gap-2.5">
-            <ButtonLink href={routes.startCampaign}>Edit and resubmit</ButtonLink>
+            <ButtonLink href={routes.editCampaign(campaign.campaignId)}>Edit and resubmit</ButtonLink>
           </div>
         </>
+      ) : null}
+      {campaign.status === 'DRAFT' ? (
+        <div key="draft" className="flex gap-2.5">
+          <ButtonLink href={routes.editCampaign(campaign.campaignId)}>Edit draft</ButtonLink>
+        </div>
       ) : null}
       {campaign.status === 'PENDING_REVIEW' ? (
         <p className="m-0 rounded-xl bg-amber-tint px-4 py-3.5 text-sm leading-normal text-amber-ink">

@@ -9,6 +9,7 @@ import {
 } from '@/app/(member-layout)/_lib/hooks/useReminders';
 import Button from '@/components/ui/Button';
 import Select from '@/components/ui/Select';
+import { useCampaignDetail } from '@/hooks/useCampaignResources';
 import { errorMessage } from '@/lib/http/error-message';
 
 import ClockIcon from './ClockIcon';
@@ -28,12 +29,15 @@ function hoursLabel(hours: number) {
 /**
  * Pick how long before the deadline to be reminded (GET/PUT/DELETE /api/reminders/{campaignId}).
  * With a reminder set, the button removes it; choosing another time turns it into "Update".
+ * Hidden once the campaign is no longer LIVE: the backend rejects reminders for it (422).
  */
 export default function DeadlineReminder({ campaignId, endsAt }: DeadlineReminderProps) {
   const { data: reminder } = useCampaignReminder(campaignId);
   const save = useSetReminder();
   const remove = useDeleteReminder();
   const [picked, setPicked] = useState<number | null>(null);
+  // Same cache entry as the campaign page, so this adds no request.
+  const { data: campaign } = useCampaignDetail(campaignId);
 
   const saved = reminder && !reminder.isSent ? reminder.hoursBefore : null;
   const hours = picked ?? saved ?? DEFAULT_HOURS;
@@ -50,6 +54,8 @@ export default function DeadlineReminder({ campaignId, endsAt }: DeadlineReminde
       save.mutate({ campaignId, hoursBefore: hours }, { onSuccess: () => setPicked(null) });
     }
   }
+
+  if (campaign && campaign.status !== 'LIVE') return null;
 
   let label = 'Remind me';
   if (isSet) label = 'Reminder set';

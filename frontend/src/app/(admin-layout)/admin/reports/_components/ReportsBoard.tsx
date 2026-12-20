@@ -39,7 +39,8 @@ export default function ReportsBoard() {
     return <p className="m-0 rounded-card border border-line bg-surface px-6 py-5 text-sm text-slate">No delivery reports yet.</p>;
   }
 
-  const note = notes[selected.reportId] ?? '';
+  // Start from the note saved with "Start review", so the note sent on Resolve/Reject is what's on screen.
+  const note = notes[selected.reportId] ?? selected.resolutionNote ?? '';
 
   function changeStatus(status: ReportStatus) {
     const trimmed = note.trim();
