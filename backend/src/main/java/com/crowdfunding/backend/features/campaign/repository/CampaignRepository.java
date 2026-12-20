@@ -8,6 +8,7 @@ import com.crowdfunding.backend.features.campaign.dto.request.ReviewRequest;
 import com.crowdfunding.backend.features.campaign.dto.request.StretchGoalRequest;
 import com.crowdfunding.backend.features.campaign.dto.response.CampaignResponse;
 import com.crowdfunding.backend.features.campaign.dto.response.EligibilityResponse;
+import com.crowdfunding.backend.features.campaign.dto.response.InvitationCandidateResponse;
 import com.crowdfunding.backend.features.campaign.dto.response.InvitationResponse;
 import com.crowdfunding.backend.features.campaign.dto.response.StretchGoalResponse;
 import com.crowdfunding.backend.features.campaign.dto.response.TeamMemberResponse;
@@ -33,6 +34,8 @@ public class CampaignRepository {
             rs.getLong("campaign_count"), rs.getString("rejection_reason"));
     private static final RowMapper<CampaignAccess> ACCESS_MAPPER = (rs, rowNum) -> new CampaignAccess(
             rs.getInt("creator_id"), rs.getString("status"), rs.getBoolean("is_manager"), rs.getBoolean("is_team"));
+    private static final RowMapper<InvitationCandidateResponse> CANDIDATE_MAPPER = (rs, rowNum) ->
+            new InvitationCandidateResponse(rs.getInt("member_id"), rs.getString("user_name"));
     private static final RowMapper<InvitationResponse> INVITATION_MAPPER = (rs, rowNum) -> new InvitationResponse(
             rs.getInt("campaign_id"), rs.getString("title"), rs.getInt("member_id"),
             rs.getString("role"), rs.getString("status"));
@@ -118,6 +121,32 @@ public class CampaignRepository {
                   AND (l.title ILIKE '%' || :q || '%' OR l.description ILIKE '%' || :q || '%')
                 """, params, Long.class);
         return PageResponse.of(rows, filter.page(), filter.size(), total);
+    }
+
+    // A creator with only private drafts still has a public profile.
+    public boolean creatorExists(int creatorId) {
+        return jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM Creator WHERE user_id = :creatorId)
+                """, Map.of("creatorId", creatorId), Boolean.class);
+    }
+
+    // Public profile: include past campaigns, never team-only work or review notes.
+    public List<CampaignResponse> publicCampaigns(int creatorId) {
+        return jdbc.query("""
+                SELECT c.campaign_id, c.creator_id, c.category_id, c.title, c.description,
+                       c.funding_goal, c.status, c.deadline, p.current_amount, p.backer_count,
+                       p.progress_pct, p.days_left, cat.name AS category_name, parent.name AS parent_category,
+                       u.user_name AS creator_name, cr.bio, COUNT(*) OVER () AS campaign_count,
+                       CAST(NULL AS text) AS rejection_reason
+                FROM Campaign c
+                JOIN CampaignProgress p USING (campaign_id)
+                JOIN Category cat USING (category_id)
+                LEFT JOIN Category parent ON parent.category_id = cat.parent_category_id
+                JOIN Creator cr ON cr.user_id = c.creator_id
+                JOIN Users u ON u.user_id = c.creator_id
+                WHERE c.creator_id = :creatorId AND c.status IN ('LIVE', 'SUCCESSFUL', 'FAILED')
+                ORDER BY (c.status = 'LIVE') DESC, c.start_date DESC, c.campaign_id DESC
+                """, Map.of("creatorId", creatorId), CAMPAIGN_MAPPER);
     }
 
     // C1, C2. Campaign header and creator card for detail, dashboard and review queue.
@@ -217,9 +246,40 @@ public class CampaignRepository {
         }
     }
 
-    public boolean memberExists(int memberId) {
+    // Search user names literally (including underscores). Emails require an exact match.
+    public List<InvitationCandidateResponse> searchInvitees(int campaignId, int ownerId, String query) {
+        return jdbc.query("""
+                SELECT m.user_id AS member_id, u.user_name
+                FROM Member m
+                JOIN Users u ON u.user_id = m.user_id
+                WHERE u.account_status = 'ACTIVE' AND m.user_id <> :ownerId
+                  AND (STRPOS(LOWER(u.user_name), LOWER(:query)) > 0
+                       OR LOWER(u.user_email) = LOWER(:query))
+                  AND NOT EXISTS (
+                      SELECT 1 FROM TeamMember t
+                      WHERE t.campaign_id = :campaignId AND t.member_id = m.user_id
+                  )
+                  AND NOT EXISTS (
+                      SELECT 1 FROM TeamInvitation i
+                      WHERE i.campaign_id = :campaignId AND i.member_id = m.user_id
+                        AND i.status IN ('PENDING', 'ACCEPTED')
+                  )
+                  AND NOT EXISTS (
+                      SELECT 1 FROM Pledge p
+                      WHERE p.campaign_id = :campaignId AND p.backer_id = m.user_id
+                  )
+                ORDER BY (LOWER(u.user_name) = LOWER(:query)) DESC,
+                         STRPOS(LOWER(u.user_name), LOWER(:query)), LOWER(u.user_name), m.user_id
+                LIMIT 10
+                """, Map.of("campaignId", campaignId, "ownerId", ownerId, "query", query), CANDIDATE_MAPPER);
+    }
+
+    public boolean activeMemberExists(int memberId) {
         return !jdbc.queryForList("""
-                SELECT user_id FROM Member WHERE user_id = :memberId FOR KEY SHARE
+                SELECT m.user_id
+                FROM Member m JOIN Users u ON u.user_id = m.user_id
+                WHERE m.user_id = :memberId AND u.account_status = 'ACTIVE'
+                FOR KEY SHARE OF m
                 """, Map.of("memberId", memberId), Integer.class).isEmpty();
     }
 

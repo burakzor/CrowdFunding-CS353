@@ -8,6 +8,7 @@ import com.crowdfunding.backend.features.campaign.dto.response.CampaignCreatedRe
 import com.crowdfunding.backend.features.campaign.dto.response.CampaignResponse;
 import com.crowdfunding.backend.features.campaign.dto.response.EligibilityResponse;
 import com.crowdfunding.backend.features.campaign.dto.response.GoalCreatedResponse;
+import com.crowdfunding.backend.features.campaign.dto.response.InvitationCandidateResponse;
 import com.crowdfunding.backend.features.campaign.dto.response.InvitationResponse;
 import com.crowdfunding.backend.features.campaign.dto.response.StretchGoalResponse;
 import com.crowdfunding.backend.features.campaign.dto.response.TeamMemberResponse;
@@ -55,6 +56,11 @@ public class CampaignController {
         return campaignService.detail(campaignId, user);
     }
 
+    @GetMapping("/api/creators/{creatorId}/campaigns")
+    public List<CampaignResponse> creatorCampaigns(@PathVariable int creatorId) {
+        return campaignService.creatorCampaigns(creatorId);
+    }
+
     @GetMapping("/api/me/campaigns")
     public List<CampaignResponse> mine(@AuthenticationPrincipal AuthUser user) {
         return campaignService.mine(user.userId());
@@ -99,6 +105,12 @@ public class CampaignController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void suspend(@PathVariable int campaignId) {
         campaignService.changeStatus(campaignId, "SUSPENDED");
+    }
+
+    @GetMapping("/api/campaigns/{campaignId}/invitations/search")
+    public List<InvitationCandidateResponse> searchInvitees(@PathVariable int campaignId,
+            @AuthenticationPrincipal AuthUser user, @RequestParam String q) {
+        return campaignService.searchInvitees(campaignId, user, q);
     }
 
     @PostMapping("/api/campaigns/{campaignId}/invitations/{memberId}")
