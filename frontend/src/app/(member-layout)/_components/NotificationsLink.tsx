@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 import { routes } from '@/constants/routes';
+import { useMe } from '@/hooks/useAuth';
 import { cn } from '@/lib/cn';
 
 import { useUnreadCount } from '../_lib/hooks/useUnreadCount';
@@ -14,7 +15,11 @@ import { useUnreadCount } from '../_lib/hooks/useUnreadCount';
  */
 export default function NotificationsLink() {
   const active = usePathname() === routes.notifications;
-  const unread = useUnreadCount().data ?? 0;
+  const { data: me } = useMe();
+  const unread = useUnreadCount({ enabled: Boolean(me) }).data ?? 0;
+
+  // Signed out (`me` is null, not just loading): the avatar slot shows Log in instead.
+  if (me === null) return null;
 
   return (
     <Link

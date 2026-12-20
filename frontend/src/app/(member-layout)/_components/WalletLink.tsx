@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 import { routes } from '@/constants/routes';
+import { useMe } from '@/hooks/useAuth';
 import { cn } from '@/lib/cn';
 import { formatCurrency, formatCurrencyCents } from '@/lib/format';
 
@@ -18,7 +19,11 @@ const NO_BALANCE = '—';
  */
 export default function WalletLink() {
   const active = usePathname() === routes.wallet;
-  const { data: wallet } = useWallet();
+  const { data: me } = useMe();
+  const { data: wallet } = useWallet({ enabled: Boolean(me) });
+
+  // Signed out (`me` is null, not just loading): the avatar slot shows Log in instead.
+  if (me === null) return null;
   const balance = wallet ? formatCurrencyCents(wallet.balance) : NO_BALANCE;
   const shortBalance = wallet ? formatCurrency(wallet.balance) : NO_BALANCE;
 

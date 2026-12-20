@@ -34,6 +34,7 @@ export const queryKeys = {
   creators: {
     profile: (creatorId: number) => ['creators', creatorId] as const,
     record: (creatorId: number) => ['creators', creatorId, 'record'] as const,
+    campaigns: (creatorId: number) => ['creators', creatorId, 'campaigns'] as const,
   },
   wallet: {
     all: ['wallet'] as const,

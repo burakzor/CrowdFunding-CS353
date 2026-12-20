@@ -9,8 +9,10 @@ import { fetchUnreadCount } from '../api';
 /** The backend expects clients to poll the unread count every 10 seconds, on load and on tab focus. */
 const POLL_INTERVAL_MS = 10_000;
 
-export function useUnreadCount() {
+/** Pass `enabled: false` while nobody is signed in, so the header doesn't poll into 401s. */
+export function useUnreadCount({ enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({
+    enabled,
     queryKey: queryKeys.notifications.unreadCount,
     queryFn: fetchUnreadCount,
     select: (data) => data.unread,

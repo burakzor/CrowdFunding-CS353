@@ -4,15 +4,15 @@ import type { Tone } from '@/lib/sample-data/types';
 export type CreatorCampaignStatus = 'live' | 'ended';
 
 export interface CreatorCampaign {
-  id: string;
+  id: number;
   title: string;
   blurb: string;
   status: CreatorCampaignStatus;
-  /** Pill text on the image, e.g. `Live` or `Funded`. */
+  /** Pill text on the image: `Live`, `Funded` or `Not funded`. */
   statusLabel: string;
   raised: number;
   goal: number;
-  /** `9 days left` / `Ended Mar 2026` */
+  /** `9 days left` / `Ended Mar 3, 2026` */
   when: string;
   tone: Tone;
   /** URL of the campaign page the card opens. */
@@ -20,23 +20,10 @@ export interface CreatorCampaign {
 }
 
 export interface CreatorTeamMember {
+  userId: number;
   name: string;
+  /** Distinct roles across the creator's campaigns, e.g. `Designer · Marketing`. */
   role: string;
   initials: string;
   tone: AvatarTone;
-}
-
-export interface CreatorProfile {
-  id: number;
-  name: string;
-  initials: string;
-  tone: AvatarTone;
-  bio: string;
-  /** Total followers, including the signed-in member when they follow. */
-  followers: number;
-  viewerFollows: boolean;
-  /** Campaign the breadcrumb leads back to. */
-  featuredCampaign: { id: number; title: string };
-  campaigns: CreatorCampaign[];
-  team: CreatorTeamMember[];
 }
