@@ -6,8 +6,8 @@ import com.crowdfunding.backend.features.reminder.service.ReminderService;
 import com.crowdfunding.backend.security.AuthUser;
 import jakarta.validation.Valid;
 import java.util.List;
-import java.util.Optional;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -34,11 +34,13 @@ public class ReminderController {
         return reminderService.getReminders(user.userId());
     }
 
-    /** The body is null when no reminder is set. Optional writes that null; a plain null would leave the body empty. */
+    /** 204 when no reminder is set: that is a normal state, not an error. */
     @GetMapping("/{campaignId}")
-    public Optional<ReminderResponse> getReminder(@AuthenticationPrincipal AuthUser user,
-                                                  @PathVariable int campaignId) {
-        return reminderService.getReminder(user.userId(), campaignId);
+    public ResponseEntity<ReminderResponse> getReminder(@AuthenticationPrincipal AuthUser user,
+                                                        @PathVariable int campaignId) {
+        return reminderService.getReminder(user.userId(), campaignId)
+                .map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.noContent().build());
     }
 
     @PutMapping("/{campaignId}")

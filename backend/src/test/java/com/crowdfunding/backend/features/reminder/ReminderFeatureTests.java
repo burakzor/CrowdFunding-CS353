@@ -38,11 +38,10 @@ class ReminderFeatureTests {
     }
 
     @Test
-    void missingReminderIsNullUntilItIsSet() throws Exception {
+    void missingReminderIsNoContentUntilItIsSet() throws Exception {
         mvc.perform(get("/api/reminders/1").with(member(ELIF)))
-                .andExpect(status().isOk())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
-                .andExpect(content().string("null"));
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""));
         mvc.perform(put("/api/reminders/1").with(member(ELIF))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"hoursBefore\": 48}"))
                 .andExpect(status().isOk())
