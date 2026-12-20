@@ -7,10 +7,12 @@ import {
   invitationResponseSchema,
   itemCreatedSchema,
   itemListSchema,
+  pendingInvitationListSchema,
   tierCreatedSchema,
   type DraftItemApiResponse,
   type InvitationApiResponse,
   type InvitationCandidate,
+  type PendingInvitationApiResponse,
   type RewardItemFormValues,
   type RewardTierFormValues,
   type StretchGoalFormValues,
@@ -114,6 +116,12 @@ export function addStretchGoal(campaignId: number, form: StretchGoalFormValues):
 export function deleteStretchGoal(campaignId: number, goalNo: number): Promise<void> {
   return basicFetch<void>(`/api/campaigns/${campaignId}/goals/${goalNo}`, {
     method: 'DELETE',
+  });
+}
+
+export function getPendingInvitations(campaignId: number): Promise<PendingInvitationApiResponse[]> {
+  return basicFetch<PendingInvitationApiResponse[]>(`/api/campaigns/${campaignId}/invitations`, {
+    schema: pendingInvitationListSchema,
   });
 }
 

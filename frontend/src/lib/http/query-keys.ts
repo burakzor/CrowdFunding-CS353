@@ -30,6 +30,7 @@ export const queryKeys = {
       ['campaigns', campaignId, 'tiers', tierNo, 'regions'] as const,
     items: (campaignId: number) => ['campaigns', campaignId, 'items'] as const,
     comments: (campaignId: number) => ['campaigns', campaignId, 'comments'] as const,
+    invitations: (campaignId: number) => ['campaigns', campaignId, 'invitations'] as const,
     inviteeSearchRoot: (campaignId: number) => ['campaigns', campaignId, 'invitations', 'search'] as const,
     inviteeSearch: (campaignId: number, q: string) => ['campaigns', campaignId, 'invitations', 'search', q] as const,
   },

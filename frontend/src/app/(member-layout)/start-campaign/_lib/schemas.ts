@@ -114,6 +114,16 @@ export const invitationResponseSchema = z.object({
 });
 export type InvitationApiResponse = z.infer<typeof invitationResponseSchema>;
 
+export const pendingInvitationSchema = z.object({
+  memberId: z.number().int(),
+  userName: z.string(),
+  fullName: z.string(),
+  role: z.string(),
+  invitedAt: z.string(),
+});
+export type PendingInvitationApiResponse = z.infer<typeof pendingInvitationSchema>;
+export const pendingInvitationListSchema = z.array(pendingInvitationSchema);
+
 export const inviteMemberFormSchema = z.object({
   memberId: z.number().int().positive('Select a member from search results'),
   role: teamRoleSchema,
