@@ -88,7 +88,7 @@ export default function CampaignBrowser({ campaigns, children }: CampaignBrowser
           ) : (
             <ul key="results" className="m-0 grid list-none gap-3.5 p-0 sm:grid-cols-2 sm:gap-5 xl:grid-cols-3">
               {results.map((campaign) => (
-                <li key={campaign.slug} className="flex flex-col">
+                <li key={campaign.id} className="flex flex-col">
                   <CampaignCard campaign={campaign} variant="detailed" />
                 </li>
               ))}

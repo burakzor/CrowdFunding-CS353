@@ -31,7 +31,7 @@ export default function AdminHeader() {
         <AdminNav />
         <div className="flex-1" />
         <div className="flex items-center gap-3">
-          <span className="hidden text-sm whitespace-nowrap text-ink-muted nav:inline">{adminLabel}</span>
+          <span className="hidden text-sm whitespace-nowrap text-ink-muted xl:inline">{adminLabel}</span>
           {/* Wrapped because the button's own `inline-flex` would fight a `hidden` class (cn does not merge). */}
           <div className="hidden nav:block">
             <ButtonLink href={routes.login} variant="outline-dark" className="whitespace-nowrap">

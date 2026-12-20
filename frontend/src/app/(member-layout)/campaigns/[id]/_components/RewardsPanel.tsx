@@ -7,13 +7,13 @@ import { describeRewardTier, findRegion } from '../_lib/utils';
 import RewardTierCard from './RewardTierCard';
 
 interface RewardsPanelProps {
-  slug: string;
+  campaignId: number;
   tiers: RewardTier[];
   regions: Region[];
 }
 
 /** "Choose your reward": the shipping-region picker recomputes each tier's shipping, availability and badge. */
-export default function RewardsPanel({ slug, tiers, regions }: RewardsPanelProps) {
+export default function RewardsPanel({ campaignId, tiers, regions }: RewardsPanelProps) {
   const [regionCode, setRegionCode] = useState<RegionCode>(regions[0].code);
   const region = findRegion(regions, regionCode);
 
@@ -46,7 +46,7 @@ export default function RewardsPanel({ slug, tiers, regions }: RewardsPanelProps
         </label>
       </div>
       {tiers.map((tier) => (
-        <RewardTierCard key={tier.id} slug={slug} view={describeRewardTier(tier, region)} />
+        <RewardTierCard key={tier.id} campaignId={campaignId} view={describeRewardTier(tier, region)} />
       ))}
     </section>
   );

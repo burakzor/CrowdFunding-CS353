@@ -84,7 +84,7 @@ export const SAMPLE_REPORTS: DeliveryReport[] = [
     deliveredAt: 'Jun 16, 11:02',
     late: false,
     handledOn: 'Jun 19',
-    note: 'Signed for by the backer at the address in the survey; photo of signature on file.',
+    note: 'Signed for by the backer at the profile shipping address; photo of signature on file.',
   },
 ];
 
@@ -93,4 +93,5 @@ export const SAMPLE_DELIVERY_RECORDS: CreatorDeliveryRecord[] = [
   { creator: 'Talha Berktan', shipments: 196, deliveredLate: 2, lateRate: 1.0, reports: 0, reliability: 99 },
   { creator: 'Northwind Kites', shipments: 318, deliveredLate: 41, lateRate: 12.9, reports: 4, reliability: 84 },
   { creator: 'Kiln & Moss', shipments: 88, deliveredLate: 19, lateRate: 21.6, reports: 3, reliability: 71 },
+  { creator: 'Lowtide Studio', shipments: 0, deliveredLate: 0, lateRate: null, reports: 0, reliability: null },
 ];

@@ -1,22 +1,23 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { Suspense } from 'react';
 
 import { routes } from '@/constants/routes';
 
-import { getSampleCampaignDetail, sampleCampaignSlugs } from '../../_lib/sample-data';
+import { getSampleCampaignDetail } from '../../_lib/sample-data';
 import CampaignSectionTabs from '../_components/CampaignSectionTabs';
 import CommentBoard from './_components/CommentBoard';
 import QaTeamAside from './_components/QaTeamAside';
 import { countComments, QA_TEAM, SAMPLE_THREADS, VIEWER_AUTHOR } from './_lib/sample-data';
 
-export function generateStaticParams() {
-  return sampleCampaignSlugs();
+interface CampaignCommentsContentProps {
+  params: Promise<{ id: string }>;
 }
 
-export async function generateMetadata({ params }: PageProps<'/campaigns/[slug]/comments'>): Promise<Metadata> {
-  const { slug } = await params;
-  const campaign = getSampleCampaignDetail(slug);
+export async function generateMetadata({ params }: PageProps<'/campaigns/[id]/comments'>): Promise<Metadata> {
+  const { id } = await params;
+  const campaign = getSampleCampaignDetail(id);
   return campaign ? { title: `${campaign.summary.title} — Q&A` } : {};
 }
 
@@ -25,12 +26,12 @@ function shortName(title: string) {
   return title.split(' — ')[0] ?? title;
 }
 
-export default async function CampaignCommentsPage({ params }: PageProps<'/campaigns/[slug]/comments'>) {
-  const { slug } = await params;
-  const campaign = getSampleCampaignDetail(slug);
+async function CampaignCommentsContent({ params }: CampaignCommentsContentProps) {
+  const { id } = await params;
+  const campaign = getSampleCampaignDetail(id);
   if (!campaign) notFound();
 
-  const { title } = campaign.summary;
+  const { id: campaignId, title } = campaign.summary;
 
   return (
     <main className="mx-auto flex w-full max-w-content flex-col gap-6 px-4 pt-8 pb-24 md:px-6">
@@ -40,7 +41,7 @@ export default async function CampaignCommentsPage({ params }: PageProps<'/campa
             Explore
           </Link>
           <span aria-hidden="true">/</span>
-          <Link href={routes.campaign(slug)} className="no-underline">
+          <Link href={routes.campaign(campaignId)} className="no-underline">
             {title}
           </Link>
           <span aria-hidden="true">/</span>
@@ -51,11 +52,19 @@ export default async function CampaignCommentsPage({ params }: PageProps<'/campa
           {`Ask the ${shortName(title)} team anything. Tag a team member to send them a notification.`}
         </p>
       </div>
-      <CampaignSectionTabs slug={slug} current="qa" commentCount={countComments(SAMPLE_THREADS)} />
+      <CampaignSectionTabs campaignId={campaignId} current="qa" commentCount={countComments(SAMPLE_THREADS)} />
       <div className="flex flex-wrap items-start gap-6">
         <CommentBoard initialThreads={SAMPLE_THREADS} team={QA_TEAM} viewer={VIEWER_AUTHOR} />
         <QaTeamAside team={QA_TEAM} />
       </div>
     </main>
+  );
+}
+
+export default function CampaignCommentsPage({ params }: PageProps<'/campaigns/[id]/comments'>) {
+  return (
+    <Suspense fallback={<main className="mx-auto flex w-full max-w-content flex-1 px-4 pt-8 pb-24 md:px-6" />}>
+      <CampaignCommentsContent params={params} />
+    </Suspense>
   );
 }

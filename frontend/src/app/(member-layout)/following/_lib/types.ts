@@ -1,9 +1,9 @@
 import type { Tone } from '@/lib/sample-data/types';
 
 export interface FollowedCreator {
-  slug: string;
+  id: number;
   /** Creator profile to link to (`routes.creator`). */
-  profileSlug: string;
+  profileId: number;
   name: string;
   initials: string;
   tone: Tone;

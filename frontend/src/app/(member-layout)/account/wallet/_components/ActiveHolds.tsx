@@ -25,13 +25,13 @@ export default function ActiveHolds({ holds }: ActiveHoldsProps) {
       </div>
       <ul className="m-0 flex list-none flex-col p-0">
         {holds.map((hold) => {
-          const campaign = findSampleCampaign(hold.campaignSlug);
+          const campaign = findSampleCampaign(hold.campaignId);
           if (!campaign) return null;
           return (
-            <li key={hold.campaignSlug} className="flex items-center justify-between gap-3 border-t border-line py-3">
+            <li key={hold.campaignId} className="flex items-center justify-between gap-3 border-t border-line py-3">
               <div className="flex min-w-0 flex-col gap-0.5">
                 <Link
-                  href={routes.campaign(campaign.slug)}
+                  href={routes.campaign(campaign.id)}
                   className="text-ui font-semibold text-ink no-underline hover:text-primary"
                 >
                   {campaign.title}

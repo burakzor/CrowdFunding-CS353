@@ -15,10 +15,10 @@ export const CATEGORIES: CategoryName[] = [
 /** Live campaigns from the design (Explore and Home "Ending soon"). */
 export const SAMPLE_CAMPAIGNS: CampaignSummary[] = [
   {
-    slug: 'lumen',
+    id: 1,
     title: 'Lumen — Modular Desk Lamp',
     creator: 'Atelier Nord',
-    creatorSlug: 'atelier-nord',
+    creatorId: 1,
     category: 'Design',
     blurb: 'Recycled-aluminium lamp with swappable heads and a walnut base.',
     pledged: 99940,
@@ -28,10 +28,10 @@ export const SAMPLE_CAMPAIGNS: CampaignSummary[] = [
     tone: 'sage',
   },
   {
-    slug: 'driftwood',
+    id: 2,
     title: 'Driftwood: A Tide-Bound Puzzle Game',
     creator: 'Lowtide Studio',
-    creatorSlug: 'lowtide-studio',
+    creatorId: 2,
     category: 'Games',
     blurb: 'A hand-painted puzzle adventure where every move turns the tide.',
     pledged: 38450,
@@ -41,10 +41,10 @@ export const SAMPLE_CAMPAIGNS: CampaignSummary[] = [
     tone: 'blue',
   },
   {
-    slug: 'field-notes-from-anatolia',
+    id: 3,
     title: 'Field Notes from Anatolia',
     creator: 'Selin Arda',
-    creatorSlug: 'selin-arda',
+    creatorId: 3,
     category: 'Publishing',
     blurb: 'A 240-page photo book of villages along the old silk road.',
     pledged: 14200,
@@ -54,10 +54,10 @@ export const SAMPLE_CAMPAIGNS: CampaignSummary[] = [
     tone: 'sand',
   },
   {
-    slug: 'kettle-one',
+    id: 4,
     title: 'Kettle One — Precision Pour-Over',
     creator: 'Brewform',
-    creatorSlug: 'brewform',
+    creatorId: 4,
     category: 'Food & Craft',
     blurb: 'A gooseneck kettle that holds temperature to a single degree.',
     pledged: 22780,
@@ -67,10 +67,10 @@ export const SAMPLE_CAMPAIGNS: CampaignSummary[] = [
     tone: 'rose',
   },
   {
-    slug: 'orbit-mini',
+    id: 5,
     title: 'Orbit Mini — Pocket Weather Station',
     creator: 'Northbeam Labs',
-    creatorSlug: 'northbeam-labs',
+    creatorId: 5,
     category: 'Technology',
     blurb: 'Pressure, humidity and air quality in a device the size of a coin.',
     pledged: 71300,
@@ -80,10 +80,10 @@ export const SAMPLE_CAMPAIGNS: CampaignSummary[] = [
     tone: 'olive',
   },
   {
-    slug: 'the-quiet-hours',
+    id: 6,
     title: 'The Quiet Hours — Album on Vinyl',
     creator: 'Mira Kaya',
-    creatorSlug: 'mira-kaya',
+    creatorId: 6,
     category: 'Music',
     blurb: 'A debut record of piano and field recordings, pressed on 180g vinyl.',
     pledged: 6120,
@@ -93,10 +93,10 @@ export const SAMPLE_CAMPAIGNS: CampaignSummary[] = [
     tone: 'lilac',
   },
   {
-    slug: 'paper-atlas',
+    id: 7,
     title: 'Paper Atlas — Fold-Out City Maps',
     creator: 'Grid & Ink',
-    creatorSlug: 'grid-and-ink',
+    creatorId: 7,
     category: 'Publishing',
     blurb: 'Illustrated fold-out maps of ten walkable cities.',
     pledged: 9870,
@@ -106,10 +106,10 @@ export const SAMPLE_CAMPAIGNS: CampaignSummary[] = [
     tone: 'sand',
   },
   {
-    slug: 'stillwater',
+    id: 8,
     title: 'Stillwater — A Short Film',
     creator: 'Ferry Films',
-    creatorSlug: 'ferry-films',
+    creatorId: 8,
     category: 'Film & Video',
     blurb: 'A 20-minute drama about a ferry captain on his last crossing.',
     pledged: 18400,
@@ -119,10 +119,10 @@ export const SAMPLE_CAMPAIGNS: CampaignSummary[] = [
     tone: 'blue',
   },
   {
-    slug: 'tessera',
+    id: 9,
     title: 'Tessera — Modular Wall Planters',
     creator: 'Kiln Collective',
-    creatorSlug: 'kiln-collective',
+    creatorId: 9,
     category: 'Design',
     blurb: 'Stoneware tiles that click together into a living wall.',
     pledged: 4050,
@@ -133,6 +133,13 @@ export const SAMPLE_CAMPAIGNS: CampaignSummary[] = [
   },
 ];
 
-export function findSampleCampaign(slug: string) {
-  return SAMPLE_CAMPAIGNS.find((campaign) => campaign.slug === slug);
+export function parseNumericId(raw: number | string): number | null {
+  const num = typeof raw === 'number' ? raw : Number(raw);
+  return Number.isInteger(num) && num > 0 ? num : null;
+}
+
+export function findSampleCampaign(id: number | string) {
+  const numericId = parseNumericId(id);
+  if (numericId === null) return undefined;
+  return SAMPLE_CAMPAIGNS.find((campaign) => campaign.id === numericId);
 }

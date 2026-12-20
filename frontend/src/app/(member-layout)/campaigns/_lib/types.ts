@@ -44,7 +44,7 @@ export interface TeamMember {
 
 export interface CampaignCreator {
   name: string;
-  slug: string;
+  id: number;
   initials: string;
   campaignCount: number;
 }

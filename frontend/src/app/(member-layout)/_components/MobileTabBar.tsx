@@ -21,7 +21,7 @@ const TABS: Tab[] = [
   {
     label: 'Account',
     href: routes.myPledges,
-    matches: [routes.myPledges, routes.myCampaigns, '/start-campaign', '/notifications'],
+    matches: [routes.myPledges, routes.myCampaigns, routes.profile, '/start-campaign', '/notifications'],
     icon: 'account',
   },
 ];

@@ -5,7 +5,8 @@
 >
 > **Stack these rules assume** (see `package.json` / `next.config.ts`):
 > Next.js 16 App Router · React 19 · **React Compiler on** (`reactCompiler: true`) ·
-> **Cache Components on** (`cacheComponents: true`) · Tailwind CSS v4 · TypeScript `strict` · pnpm.
+> **Cache Components on** (`cacheComponents: true`) · TanStack Query v5 · Zod v4 ·
+> Tailwind CSS v4 · TypeScript `strict` · pnpm.
 > Next.js 16 differs from older versions — check `node_modules/next/dist/docs/`
 > before using any Next.js API you are not sure about.
 
@@ -334,16 +335,11 @@ third-party styles.
 
 ## 6. Data fetching (Server Components + Cache Components)
 
-### R-6.1 Fetch on the server
+### R-6.1 Fetch with `basicFetch` & TanStack Query
 
-- Fetch data in async Server Components. Fetch on the client only for data that
-  needs the user's browser session after hydration or must update interactively
-  (the client library is TBD — see R-9.2).
-- Cache Components is on: data that can be shared across users is cached with the
-  `'use cache'` directive (plus `cacheLife` / `cacheTag` as needed). Request-specific
-  data (`cookies()`, `headers()`, uncached fetches) must render inside a
-  `<Suspense>` boundary. Read the Cache Components guide in
-  `node_modules/next/dist/docs/` before writing caching code.
+- Public, non-personalized data may be fetched in async Server Components (wrapped in `<Suspense>` or `'use cache'` per Cache Components rules).
+- Authenticated session data, interactive filters/mutations, and polled views (e.g. unread notification count) use **TanStack Query** (`useQuery` / `useInfiniteQuery` / `useMutation`) calling domain fetchers built on `basicFetch`.
+- Cache Components is on: dynamic route segments (`[id]`) and request-specific data (`params`, `searchParams`, `cookies()`, `headers()`) must render inside a `<Suspense>` boundary. Read `node_modules/next/dist/docs/app/getting-started/caching.md` before changing caching code.
 
 ### R-6.2 Call fetchers directly where the data is used
 
@@ -429,39 +425,34 @@ focus, and measurements.
 
 ---
 
-## 9. API layer
+## 9. API layer (TanStack Query + Zod)
 
-> **Status:** planned. The backend (Spring) has no OpenAPI spec yet, and no data
-> library (React Query/SWR), Axios, or codegen tool is installed. **Do not add any
-> of these dependencies without asking.** Until codegen exists, hand-written
-> fetchers live in the domain's `_lib/api.ts` and must go through `basicFetch`
-> ([error-handling.md §2](error-handling.md#2-server-side-data-fetching-basicfetch--apperror)).
+> **Status:** active. `@tanstack/react-query`, `@tanstack/react-query-devtools`, and
+> `zod` are installed. Next.js rewrites `/api/:path*` to the Spring Boot backend
+> (`API_BACKEND_URL`, defaulting to `http://localhost:8080`) so session cookies
+> (`JSESSIONID`, `SameSite=Lax`) work seamlessly with `credentials: 'include'`.
 
-### R-9.1 OpenAPI codegen (once the spec exists)
+### R-9.1 Domain fetchers & Zod validation
 
-- The backend's OpenAPI spec is the single source of truth.
-- One script regenerates server fetchers and client hooks into `src/lib/generated-api/`.
-- Generated code calls through our adapter in `src/lib/http/` (headers, tokens,
-  retries, response unwrapping via `parse-response.ts`, normalized errors).
-- **Never edit generated files**; wrap or extend them instead.
-- UI code imports from `@/lib/generated-api` — never calls `fetch`/Axios on its own.
-- Planned scripts: `api:codegen`, `api:verify` (CI fails on diff), `api:clean`.
+- Hand-written fetchers live in each domain's `_lib/api.ts` and **must** call
+  `basicFetch` (`src/lib/http/basic-fetch.ts`) — never call raw `fetch` or install Axios.
+- Request payloads, form inputs, and API responses are validated with **Zod** schemas
+  defined in the domain's `_lib/schemas.ts`. Pass `schema` to `basicFetch` for response
+  validation and validate form inputs with `safeParse` before firing mutations.
+- If OpenAPI codegen is introduced later, generated clients will wrap the same
+  `src/lib/http/` adapter.
 
-### R-9.2 One client data library (decision TBD)
+### R-9.2 TanStack Query conventions
 
-We will use **either** React Query **or** SWR, never both.
-
-| | SWR | React Query |
-| --- | --- | --- |
-| Footprint | smaller | larger, feature-rich |
-| Mutations | manual/add-ons | first-class |
-| Invalidation | `mutate(key)` | query keys + invalidation |
-| Devtools | community | official |
-
-Once chosen: one root provider with minimal defaults, retries only when
-`error.retryable === true` (max 2), `Idempotency-Key` for retried mutations, and an
-ESLint rule banning imports of the other library. Hook-level error handling is
-described in [error-handling.md §5](error-handling.md#5-hook-level-error-handler-planned).
+- Use **TanStack Query** exclusively for client data fetching and mutations (never SWR).
+- One root `QueryProvider` (`src/context/QueryProvider.tsx`) is mounted in `src/app/layout.tsx`:
+  - `staleTime: 30_000`
+  - Never retries `4xx` responses (only 5xx/network up to 2 times; `429` single-retry lives in `basicFetch`).
+  - `mutations.retry: false`.
+  - Centralized `handleQueryError` clears cached session state on `401` ([error-handling.md §5](error-handling.md#5-hook-level-error-handler)).
+- Always use the shared `queryKeys` factory (`src/lib/http/query-keys.ts`) for `queryKey`
+  and `queryClient.invalidateQueries` so cross-domain mutations (e.g. confirming a pledge
+  invalidating wallet, campaign detail, and pledges) stay consistent.
 
 ---
 

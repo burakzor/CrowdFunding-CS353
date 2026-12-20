@@ -15,14 +15,14 @@ interface FollowingListProps {
 
 /** "Creators you follow" card. Unfollowing keeps the row (dimmed) so it can be undone. */
 export default function FollowingList({ creators }: FollowingListProps) {
-  const [unfollowed, setUnfollowed] = useState<ReadonlySet<string>>(() => new Set());
-  const followingCount = creators.filter((creator) => !unfollowed.has(creator.slug)).length;
+  const [unfollowed, setUnfollowed] = useState<ReadonlySet<number>>(() => new Set());
+  const followingCount = creators.filter((creator) => !unfollowed.has(creator.id)).length;
 
-  function toggleFollow(slug: string) {
+  function toggleFollow(id: number) {
     setUnfollowed((current) => {
       const next = new Set(current);
-      if (next.has(slug)) next.delete(slug);
-      else next.add(slug);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
       return next;
     });
   }
@@ -41,10 +41,10 @@ export default function FollowingList({ creators }: FollowingListProps) {
       <ul className="m-0 list-none p-0">
         {creators.map((creator) => (
           <CreatorRow
-            key={creator.slug}
+            key={creator.id}
             creator={creator}
-            following={!unfollowed.has(creator.slug)}
-            onToggleFollow={() => toggleFollow(creator.slug)}
+            following={!unfollowed.has(creator.id)}
+            onToggleFollow={() => toggleFollow(creator.id)}
           />
         ))}
       </ul>

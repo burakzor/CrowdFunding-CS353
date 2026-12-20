@@ -8,7 +8,7 @@ import { formatCurrency } from '@/lib/format';
 import type { RewardTierView } from '../_lib/utils';
 
 interface RewardTierCardProps {
-  slug: string;
+  campaignId: number;
   view: RewardTierView;
 }
 
@@ -19,7 +19,7 @@ function itemsLine(view: RewardTierView) {
 }
 
 /** One reward tier: price, contents, remaining / shipping / delivery / backers, and the select action. */
-export default function RewardTierCard({ slug, view }: RewardTierCardProps) {
+export default function RewardTierCard({ campaignId, view }: RewardTierCardProps) {
   const { tier, available } = view;
   const highlighted = tier.popular && available;
 
@@ -87,7 +87,7 @@ export default function RewardTierCard({ slug, view }: RewardTierCardProps) {
         </div>
       </dl>
       {available ? (
-        <ButtonLink key="select" href={`${routes.pledge(slug)}?tier=${tier.id}`} size="lg">
+        <ButtonLink key="select" href={`${routes.pledge(campaignId)}?tier=${tier.id}`} size="lg">
           Select this reward
         </ButtonLink>
       ) : (

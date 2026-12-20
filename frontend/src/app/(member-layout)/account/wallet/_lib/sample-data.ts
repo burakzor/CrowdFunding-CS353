@@ -6,7 +6,7 @@ import type { WalletHold } from './types';
  */
 
 export const SAMPLE_HOLDS: WalletHold[] = [
-  { campaignSlug: 'lumen', amount: 110, endsOn: 'Nov 16' },
-  { campaignSlug: 'orbit-mini', amount: 135, endsOn: 'Nov 12' },
-  { campaignSlug: 'driftwood', amount: 45, endsOn: 'Nov 9' },
+  { campaignId: 1, amount: 110, endsOn: 'Nov 16' },
+  { campaignId: 5, amount: 135, endsOn: 'Nov 12' },
+  { campaignId: 2, amount: 45, endsOn: 'Nov 9' },
 ];

@@ -1,4 +1,5 @@
-import { findSampleCampaign, SAMPLE_CAMPAIGNS } from '@/lib/sample-data/campaigns';
+import { findSampleCampaign } from '@/lib/sample-data/campaigns';
+import { SAMPLE_VIEWER } from '@/lib/sample-data/viewer';
 
 import type { CampaignDetail, Region, RewardTier, StretchGoal, TeamMember } from './types';
 
@@ -127,32 +128,26 @@ const LUMEN_DETAIL: Omit<CampaignDetail, 'summary'> = {
     'Your pledge funds tooling for the arm joint, the first production run and safety certification. Rewards ship from our workshop in Ankara.',
   ],
   highlights: ['Recycled aluminium', '3 swappable heads', '2700–5000 K dimming', 'USB-C powered'],
-  creator: { name: 'Atelier Nord', slug: 'atelier-nord', initials: 'AN', campaignCount: 3 },
+  creator: { name: 'Atelier Nord', id: 1, initials: 'AN', campaignCount: 3 },
   tiers: LUMEN_TIERS,
   stretchGoals: LUMEN_STRETCH_GOALS,
   team: LUMEN_TEAM,
-  referralLink: 'seedline.app/c/lumen?ref=talhab',
+  referralLink: `seedline.app/campaigns/1?ref=${SAMPLE_VIEWER.id}`,
 };
 
-/** Slugs to prerender with `generateStaticParams`. */
-export function sampleCampaignSlugs() {
-  return SAMPLE_CAMPAIGNS.map((campaign) => ({ slug: campaign.slug }));
-}
-
-/** Detail for a campaign slug, or `undefined` when the slug is unknown (call `notFound()`). */
-export function getSampleCampaignDetail(slug: string): CampaignDetail | undefined {
-  const summary = findSampleCampaign(slug);
+/** Detail for a numeric campaign id, or `undefined` when unknown (call `notFound()`). */
+export function getSampleCampaignDetail(id: number | string): CampaignDetail | undefined {
+  const summary = findSampleCampaign(id);
   if (!summary) return undefined;
-  if (summary.slug === 'lumen') return { summary, ...LUMEN_DETAIL };
+  if (summary.id === 1) return { summary, ...LUMEN_DETAIL };
   return {
     summary,
     ...LUMEN_DETAIL,
     tagline: summary.blurb,
     subcategory: summary.category,
-    // Only Atelier Nord has a creator profile in the design, so every creator link opens it
-    // (the design links all creators to the one profile too).
-    creator: { name: summary.creator, slug: LUMEN_DETAIL.creator.slug, initials: initialsOf(summary.creator), campaignCount: 1 },
-    referralLink: `seedline.app/c/${summary.slug}?ref=talhab`,
+    // Only Atelier Nord has a creator profile in the sample data, so every creator link opens id 1.
+    creator: { name: summary.creator, id: LUMEN_DETAIL.creator.id, initials: initialsOf(summary.creator), campaignCount: 1 },
+    referralLink: `seedline.app/campaigns/${summary.id}?ref=${SAMPLE_VIEWER.id}`,
   };
 }
 

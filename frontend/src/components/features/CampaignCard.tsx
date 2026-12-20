@@ -26,7 +26,7 @@ export default function CampaignCard({ campaign, variant = 'detailed' }: Campaig
 
   return (
     <Link
-      href={routes.campaign(campaign.slug)}
+      href={routes.campaign(campaign.id)}
       className="flex flex-col overflow-hidden rounded-2xl border border-line bg-surface text-ink no-underline transition duration-200 hover:-translate-y-0.5 hover:text-ink hover:shadow-card-hover"
     >
       <ImagePlaceholder

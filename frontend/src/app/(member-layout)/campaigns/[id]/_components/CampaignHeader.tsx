@@ -39,7 +39,7 @@ export default function CampaignHeader({ campaign }: CampaignHeaderProps) {
       <div className="flex items-center gap-3 md:rounded-tile md:border md:border-line md:bg-surface md:py-2.5 md:pr-2.5 md:pl-3">
         <Avatar initials={creator.initials} tone="ink" size="lg" />
         <div className="flex flex-1 flex-col gap-0.5 md:pr-2">
-          <Link href={routes.creator(creator.slug)} className="text-ui font-semibold text-ink hover:text-primary">
+          <Link href={routes.creator(creator.id)} className="text-ui font-semibold text-ink hover:text-primary">
             {creator.name}
           </Link>
           <span className="text-meta text-slate">{campaignsLabel}</span>

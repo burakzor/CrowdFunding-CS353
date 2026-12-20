@@ -41,14 +41,14 @@ export default function PledgeForm({ detail, tierId }: PledgeFormProps) {
   const balance = SAMPLE_VIEWER.walletBalance;
   const deadline = deadlineLabel(detail.endsAt);
   const campaignName = shortTitle(summary.title);
-  const successHref = routes.pledgeSuccess(summary.slug);
+  const successHref = routes.pledgeSuccess(summary.id);
   const quote = buildQuote({ tier, region, amount: parseAmount(amount), balance, deadline });
 
   return (
     <div className="flex flex-col gap-3.5 md:gap-5 lg:flex-row lg:items-start lg:gap-7">
       <div className="flex min-w-0 flex-col gap-3.5 md:gap-5 lg:flex-1">
         <PledgeSection tone="selected">
-          <SelectedReward tier={tier} changeHref={`${routes.campaign(summary.slug)}#rewards`} />
+          <SelectedReward tier={tier} changeHref={`${routes.campaign(summary.id)}#rewards`} />
         </PledgeSection>
         {tier.digitalOnly ? null : (
           <PledgeSection>

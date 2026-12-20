@@ -39,4 +39,4 @@ export const BRAND_BENEFITS = [
 ];
 
 /** The campaign featured on the brand panel's progress card. */
-export const FEATURED_CAMPAIGN_SLUG = 'lumen';
+export const FEATURED_CAMPAIGN_ID = 1;

@@ -29,8 +29,9 @@ export interface CreatorDeliveryRecord {
   creator: string;
   shipments: number;
   deliveredLate: number;
-  /** Late-delivery rate in percent. */
-  lateRate: number;
+  /** Late-delivery rate in percent, or null when there are no finished/overdue deliveries yet. */
+  lateRate: number | null;
   reports: number;
-  reliability: number;
+  /** Reliability score (0–100), or null when the creator has no ended campaigns yet. */
+  reliability: number | null;
 }
