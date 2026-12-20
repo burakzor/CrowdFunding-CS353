@@ -3,6 +3,7 @@ package com.crowdfunding.backend.features.user.service;
 import com.crowdfunding.backend.common.exception.BadRequestException;
 import com.crowdfunding.backend.common.exception.ConflictException;
 import com.crowdfunding.backend.common.exception.UnauthorizedException;
+import com.crowdfunding.backend.features.user.dto.request.CreateAdminRequest;
 import com.crowdfunding.backend.features.user.dto.request.LoginRequest;
 import com.crowdfunding.backend.features.user.dto.request.RegisterRequest;
 import com.crowdfunding.backend.features.user.model.AccountInfo;
@@ -38,29 +39,31 @@ public class AuthService {
     public AuthUser register(RegisterRequest request) {
         String userName = request.userName().trim();
         String email = request.email().trim();
-        if (request.password().getBytes(StandardCharsets.UTF_8).length > BCRYPT_MAX_BYTES) {
-            throw new BadRequestException("PASSWORD_TOO_LONG", "Password is too long");
-        }
-
-        RegistrationCheck check = userRepository.checkAvailability(userName, email);
-        if (check.userNameTaken()) {
-            throw usernameTaken();
-        }
-        if (check.emailTaken()) {
-            throw emailTaken();
-        }
+        requireValidAccount(userName, email, request.password());
 
         int userId;
         try {
             userId = userRepository.insertMember(request.fullName().trim(), userName, email,
                     passwordEncoder.encode(request.password()), blankToNull(request.phoneNumber()));
         } catch (DuplicateKeyException ex) {
-            // Someone registered the same name or email between R1 and R2.
-            throw ex.getMessage() != null && ex.getMessage().contains("uq_user_email")
-                    ? emailTaken() : usernameTaken();
+            throw alreadyTaken(ex);
         }
         walletService.createWallet(userId);
         return new AuthUser(userId, userName, AuthUser.Role.MEMBER);
+    }
+
+    /** For administrators. Does not log in as the new account. Returns its user ID. */
+    @Transactional
+    public int createAdmin(CreateAdminRequest request) {
+        String userName = request.userName().trim();
+        String email = request.email().trim();
+        requireValidAccount(userName, email, request.password());
+        try {
+            return userRepository.insertAdmin(request.fullName().trim(), userName, email,
+                    passwordEncoder.encode(request.password()));
+        } catch (DuplicateKeyException ex) {
+            throw alreadyTaken(ex);
+        }
     }
 
     /** L1 + password check + L2. Unknown user and wrong password give the same error. */
@@ -82,6 +85,26 @@ public class AuthService {
                     : "This is a member account, use the Member tab");
         }
         return new AuthUser(user.userId(), user.userName(), role);
+    }
+
+    /** The password length in bytes, and R1. */
+    private void requireValidAccount(String userName, String email, String password) {
+        if (password.getBytes(StandardCharsets.UTF_8).length > BCRYPT_MAX_BYTES) {
+            throw new BadRequestException("PASSWORD_TOO_LONG", "Password is too long");
+        }
+        RegistrationCheck check = userRepository.checkAvailability(userName, email);
+        if (check.userNameTaken()) {
+            throw usernameTaken();
+        }
+        if (check.emailTaken()) {
+            throw emailTaken();
+        }
+    }
+
+    // Someone took the same name or email between R1 and the insert.
+    private static ConflictException alreadyTaken(DuplicateKeyException ex) {
+        return ex.getMessage() != null && ex.getMessage().contains("uq_user_email")
+                ? emailTaken() : usernameTaken();
     }
 
     private static ConflictException usernameTaken() {

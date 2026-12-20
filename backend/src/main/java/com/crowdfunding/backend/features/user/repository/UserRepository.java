@@ -1,14 +1,18 @@
 package com.crowdfunding.backend.features.user.repository;
 
 import com.crowdfunding.backend.features.user.model.AccountInfo;
+import com.crowdfunding.backend.features.user.model.AccountStatus;
 import com.crowdfunding.backend.features.user.model.Profile;
 import com.crowdfunding.backend.features.user.model.RegistrationCheck;
 import com.crowdfunding.backend.features.user.model.User;
+import com.crowdfunding.backend.features.user.model.UserSummary;
 import java.time.OffsetDateTime;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -50,6 +54,17 @@ public class UserRepository {
             rs.getString("city"),
             rs.getString("postal_code"),
             rs.getString("country"));
+
+    private static final RowMapper<UserSummary> SUMMARY_MAPPER = (rs, rowNum) -> new UserSummary(
+            rs.getInt("user_id"),
+            rs.getString("full_name"),
+            rs.getString("user_name"),
+            rs.getString("user_email"),
+            rs.getBoolean("is_admin"),
+            rs.getBoolean("is_creator"),
+            rs.getBoolean("is_backer"),
+            rs.getObject("registration_date", OffsetDateTime.class),
+            AccountStatus.valueOf(rs.getString("account_status")));
 
     private final NamedParameterJdbcTemplate jdbc;
 
@@ -132,6 +147,89 @@ public class UserRepository {
         return jdbc.queryForObject(sql, params, Integer.class);
     }
 
+    // Like R2, for an administrator: no member, backer or wallet row. Returns the new user_id.
+    public int insertAdmin(String fullName, String userName, String email, String passwordHash) {
+        String sql = """
+                WITH new_user AS (
+                    INSERT INTO Users (full_name, user_name, user_email, password)
+                    VALUES (:fullName, :userName, :email, :passwordHash)
+                    RETURNING user_id
+                )
+                INSERT INTO Admin (user_id)
+                SELECT user_id FROM new_user
+                RETURNING user_id
+                """;
+        return jdbc.queryForObject(sql, Map.of("fullName", fullName, "userName", userName,
+                "email", email, "passwordHash", passwordHash), Integer.class);
+    }
+
+    // The newest first. An empty query or a null status is not applied.
+    public List<UserSummary> findUsers(String query, AccountStatus status, int limit, long offset) {
+        String sql = """
+                SELECT u.user_id, u.full_name, u.user_name, u.user_email,
+                       a.user_id IS NOT NULL AS is_admin,
+                       c.user_id IS NOT NULL AS is_creator,
+                       b.user_id IS NOT NULL AS is_backer,
+                       u.registration_date, u.account_status
+                FROM Users u
+                LEFT OUTER JOIN Admin a ON a.user_id = u.user_id
+                LEFT OUTER JOIN Creator c ON c.user_id = u.user_id
+                LEFT OUTER JOIN Backer b ON b.user_id = u.user_id
+                WHERE (position(lower(:query) IN lower(u.full_name)) > 0
+                       OR position(lower(:query) IN lower(u.user_name)) > 0
+                       OR position(lower(:query) IN lower(u.user_email)) > 0)
+                  AND (CAST(:status AS VARCHAR) IS NULL OR u.account_status = :status)
+                ORDER BY u.registration_date DESC, u.user_id DESC
+                LIMIT :limit OFFSET :offset
+                """;
+        return jdbc.query(sql, userFilter(query, status).addValue("limit", limit)
+                .addValue("offset", offset), SUMMARY_MAPPER);
+    }
+
+    public long countUsers(String query, AccountStatus status) {
+        String sql = """
+                SELECT COUNT(*)
+                FROM Users u
+                WHERE (position(lower(:query) IN lower(u.full_name)) > 0
+                       OR position(lower(:query) IN lower(u.user_name)) > 0
+                       OR position(lower(:query) IN lower(u.user_email)) > 0)
+                  AND (CAST(:status AS VARCHAR) IS NULL OR u.account_status = :status)
+                """;
+        return jdbc.queryForObject(sql, userFilter(query, status), Long.class);
+    }
+
+    public Optional<UserSummary> findUser(int userId) {
+        String sql = """
+                SELECT u.user_id, u.full_name, u.user_name, u.user_email,
+                       a.user_id IS NOT NULL AS is_admin,
+                       c.user_id IS NOT NULL AS is_creator,
+                       b.user_id IS NOT NULL AS is_backer,
+                       u.registration_date, u.account_status
+                FROM Users u
+                LEFT OUTER JOIN Admin a ON a.user_id = u.user_id
+                LEFT OUTER JOIN Creator c ON c.user_id = u.user_id
+                LEFT OUTER JOIN Backer b ON b.user_id = u.user_id
+                WHERE u.user_id = :userId
+                """;
+        return jdbc.query(sql, Map.of("userId", userId), SUMMARY_MAPPER).stream().findFirst();
+    }
+
+    // 0 rows: no such user.
+    public int updateStatus(int userId, AccountStatus status) {
+        String sql = """
+                UPDATE Users
+                SET account_status = :status
+                WHERE user_id = :userId
+                """;
+        return jdbc.update(sql, Map.of("userId", userId, "status", status.name()));
+    }
+
+    private static MapSqlParameterSource userFilter(String query, AccountStatus status) {
+        return new MapSqlParameterSource()
+                .addValue("query", query)
+                .addValue("status", status == null ? null : status.name());
+    }
+
     public Optional<Profile> findProfile(int userId) {
         String sql = """
                 SELECT u.user_id, u.full_name, u.user_name, u.user_email,
@@ -200,6 +298,17 @@ public class UserRepository {
                 ON CONFLICT (user_id) DO NOTHING
                 """;
         jdbc.update(sql, Map.of("memberId", memberId));
+    }
+
+    public boolean isActive(int userId) {
+        String sql = """
+                SELECT EXISTS (SELECT 1
+                               FROM Users
+                               WHERE user_id = :userId
+                                 AND account_status = 'ACTIVE')
+                """;
+        Boolean active = jdbc.queryForObject(sql, Map.of("userId", userId), Boolean.class);
+        return Boolean.TRUE.equals(active);
     }
 
     // S2.
