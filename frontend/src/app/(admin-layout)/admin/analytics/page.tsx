@@ -4,12 +4,6 @@ import PageTitle from '@/components/ui/PageTitle';
 
 import AnalyticsBoard from './_components/AnalyticsBoard';
 import OverviewMetrics from './_components/OverviewMetrics';
-import {
-  SAMPLE_CATEGORY_STATS,
-  SAMPLE_PLATFORM_OVERVIEW,
-  SAMPLE_TOP_CREATORS,
-  SAMPLE_TOP_REFERRERS,
-} from './_lib/sample-data';
 
 export const metadata: Metadata = {
   title: 'Platform analytics',
@@ -23,12 +17,8 @@ export default function AdminAnalyticsPage() {
         title="Platform analytics"
         description="Track platform-wide success rates, pledging trends by category, top creators and referral credits."
       />
-      <OverviewMetrics overview={SAMPLE_PLATFORM_OVERVIEW} />
-      <AnalyticsBoard
-        categories={SAMPLE_CATEGORY_STATS}
-        topCreators={SAMPLE_TOP_CREATORS}
-        topReferrers={SAMPLE_TOP_REFERRERS}
-      />
+      <OverviewMetrics />
+      <AnalyticsBoard />
     </main>
   );
 }

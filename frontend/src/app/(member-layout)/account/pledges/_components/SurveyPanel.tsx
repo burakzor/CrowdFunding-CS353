@@ -1,67 +1,90 @@
+'use client';
+
+import { type FormEvent, useState } from 'react';
+
 import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
-import Input from '@/components/ui/Input';
-import Label from '@/components/ui/Label';
 import { cn } from '@/lib/cn';
+import { formatDate } from '@/lib/format';
+import { errorMessage } from '@/lib/http/error-message';
 
-import { SURVEY_DUE } from '../_lib/constants';
-import { SAMPLE_SURVEY_ANSWERS } from '../_lib/sample-data';
+import { useSubmitSurveyAnswers } from '../_lib/hooks/useMyPledgeExtras';
+import type { BackerSurvey } from '../_lib/schemas';
+import SurveyQuestion from './SurveyQuestion';
 
 interface SurveyPanelProps {
-  answered: boolean;
-  onSubmit: () => void;
+  survey: BackerSurvey;
 }
 
-/** Backer survey with the shipping questions; answers stay editable until the due date. */
-export default function SurveyPanel({ answered, onSubmit }: SurveyPanelProps) {
-  const answers = SAMPLE_SURVEY_ANSWERS;
+/** A creator's survey for this pledge; every question is required and answers stay editable until the due date. */
+export default function SurveyPanel({ survey }: SurveyPanelProps) {
+  const [answers, setAnswers] = useState<Record<number, string>>(() =>
+    Object.fromEntries(survey.questions.map((q) => [q.questionNo, q.answer ?? ''])),
+  );
+  const [saved, setSaved] = useState(false);
+  const submit = useSubmitSurveyAnswers();
+  const locked = !survey.open;
+
+  function setAnswer(questionNo: number, value: string) {
+    setAnswers((current) => ({ ...current, [questionNo]: value }));
+    setSaved(false);
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    submit.mutate(
+      {
+        campaignId: survey.campaignId,
+        surveyNo: survey.surveyNo,
+        answers: survey.questions.map((q) => ({ questionNo: q.questionNo, answer: (answers[q.questionNo] ?? '').trim() })),
+      },
+      { onSuccess: () => setSaved(true) },
+    );
+  }
+
+  const status = survey.answered ? 'Answered' : 'Not answered yet';
+  const due = locked
+    ? `Closed on ${formatDate(survey.dueDate)}.`
+    : `Due ${formatDate(survey.dueDate)} · your answers can be edited until then.`;
 
   return (
     <Card as="section" padding="none" className="px-6 py-5.5">
-      <form
-        className="flex flex-col gap-3.5"
-        onSubmit={(event) => {
-          event.preventDefault();
-          onSubmit();
-        }}
-      >
+      <form className="flex flex-col gap-3.5" onSubmit={handleSubmit}>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="m-0 font-display text-lg font-bold">Survey · Shipping details</h2>
-          <span className={cn('text-meta font-semibold', answered ? 'text-primary' : 'text-amber-text')}>
-            {answered ? 'Answered' : 'Not answered yet'}
+          <h2 className="m-0 font-display text-lg font-bold">{`Survey · ${survey.title}`}</h2>
+          <span className={cn('text-meta font-semibold', survey.answered ? 'text-primary' : 'text-amber-text')}>
+            {status}
           </span>
         </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="survey-address">1. Full shipping address</Label>
-          <Input id="survey-address" name="address" defaultValue={answers.address} autoComplete="street-address" />
-        </div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="survey-phone">2. Phone for the courier</Label>
-            <Input id="survey-phone" name="phone" type="tel" defaultValue={answers.phone} autoComplete="tel" />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="survey-copies">3. Number of copies</Label>
-            <Input id="survey-copies" name="copies" type="number" min={1} defaultValue={answers.copies} />
-          </div>
-        </div>
-        <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
-          <legend className="mb-1.5 text-meta font-semibold text-body">4. Add a signed bookplate?</legend>
-          <div className="flex gap-4 text-sm">
-            <label className="flex items-center gap-2">
-              <input type="radio" name="bookplate" value="yes" defaultChecked={answers.bookplate === 'yes'} className="accent-primary" />
-              <span>Yes</span>
-            </label>
-            <label className="flex items-center gap-2">
-              <input type="radio" name="bookplate" value="no" defaultChecked={answers.bookplate === 'no'} className="accent-primary" />
-              <span>No</span>
-            </label>
-          </div>
-        </fieldset>
+        {survey.questions.map((question, index) => (
+          <SurveyQuestion
+            key={question.questionNo}
+            id={`survey-${survey.campaignId}-${survey.surveyNo}-${question.questionNo}`}
+            number={index + 1}
+            question={question}
+            value={answers[question.questionNo] ?? ''}
+            disabled={locked}
+            onChange={(value) => setAnswer(question.questionNo, value)}
+          />
+        ))}
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit">{answered ? 'Update answers' : 'Submit answers'}</Button>
-          <span className="text-meta text-slate">{SURVEY_DUE}</span>
+          {locked ? null : (
+            <Button type="submit" disabled={submit.isPending}>
+              {submit.isPending ? 'Saving…' : survey.answered ? 'Update answers' : 'Submit answers'}
+            </Button>
+          )}
+          <span className="text-meta text-slate">{due}</span>
         </div>
+        {submit.isError ? (
+          <span role="alert" className="text-meta text-danger">
+            {errorMessage(submit.error)}
+          </span>
+        ) : null}
+        {saved && !submit.isError ? (
+          <span role="status" className="text-meta text-primary">
+            Answers saved.
+          </span>
+        ) : null}
       </form>
     </Card>
   );

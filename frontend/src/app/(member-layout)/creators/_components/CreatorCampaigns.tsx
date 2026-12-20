@@ -20,6 +20,12 @@ const FILTERS: { id: CampaignFilter; label: string }[] = [
   { id: 'ended', label: 'Ended' },
 ];
 
+const EMPTY_TEXT: Record<CampaignFilter, string> = {
+  all: 'No public campaigns yet.',
+  live: 'No live campaigns right now.',
+  ended: 'No ended campaigns yet.',
+};
+
 function filterCampaigns(campaigns: CreatorCampaign[], filter: CampaignFilter) {
   return filter === 'all' ? campaigns : campaigns.filter((campaign) => campaign.status === filter);
 }
@@ -41,11 +47,17 @@ export default function CreatorCampaigns({ creatorName, campaigns }: CreatorCamp
           ))}
         </div>
       </div>
-      <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-        {visible.map((campaign) => (
-          <CreatorCampaignCard key={campaign.id} campaign={campaign} />
-        ))}
-      </div>
+      {visible.length > 0 ? (
+        <div key="grid" className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+          {visible.map((campaign) => (
+            <CreatorCampaignCard key={campaign.id} campaign={campaign} />
+          ))}
+        </div>
+      ) : (
+        <p key="empty" className="m-0 rounded-card border border-dashed border-line bg-surface px-6 py-10 text-center text-sm text-slate">
+          {EMPTY_TEXT[filter]}
+        </p>
+      )}
     </section>
   );
 }

@@ -45,3 +45,52 @@ export const URGENT_DAYS = 3;
 export function isUrgent(daysLeft: number) {
   return daysLeft <= URGENT_DAYS;
 }
+
+const SHORT_DATE = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
+const LONG_DATE = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+const TIME = new Intl.DateTimeFormat('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
+const RELATIVE = new Intl.RelativeTimeFormat('en-US', { numeric: 'auto' });
+
+/** Parses an ISO date-time, or a `YYYY-MM-DD` date as local midnight (not UTC). */
+function parseDate(value: string) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T00:00:00`) : new Date(value);
+}
+
+/** `Nov 16` */
+export function formatShortDate(value: string) {
+  return SHORT_DATE.format(parseDate(value));
+}
+
+/** `Nov 7, 2026` */
+export function formatDate(value: string) {
+  return LONG_DATE.format(parseDate(value));
+}
+
+/** `Nov 7, 2026 · 14:32` */
+export function formatDateTime(value: string) {
+  const date = parseDate(value);
+  return `${LONG_DATE.format(date)} · ${TIME.format(date)}`;
+}
+
+/** `just now`, `5 minutes ago`, `2 hours ago`, `yesterday`, then `Oct 28` after a week. */
+export function formatRelativeTime(value: string, now = Date.now()) {
+  const seconds = Math.round((parseDate(value).getTime() - now) / 1000);
+  if (Math.abs(seconds) < 60) return 'just now';
+  const minutes = Math.round(seconds / 60);
+  if (Math.abs(minutes) < 60) return RELATIVE.format(minutes, 'minute');
+  const hours = Math.round(minutes / 60);
+  if (Math.abs(hours) < 24) return RELATIVE.format(hours, 'hour');
+  const days = Math.round(hours / 24);
+  if (Math.abs(days) < 7) return RELATIVE.format(days, 'day');
+  return formatShortDate(value);
+}
+
+/** `Atelier Nord` → `AN`, `selin` → `S`: up to two initials for an avatar. */
+export function initialsOf(name: string) {
+  return name
+    .split(/[\s_.-]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? '')
+    .join('');
+}

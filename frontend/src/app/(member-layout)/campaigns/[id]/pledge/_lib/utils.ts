@@ -1,14 +1,6 @@
-import { REGIONS } from '@/app/(member-layout)/campaigns/_lib/sample-data';
-import type {
-  CampaignDetail,
-  RegionCode,
-  RewardItem,
-  RewardTier,
-  StretchGoal,
-} from '@/app/(member-layout)/campaigns/_lib/types';
-import { formatCurrency, formatCurrencyCents } from '@/lib/format';
+import { formatCurrency, formatCurrencyCents, formatShortDate } from '@/lib/format';
 
-import { DEFAULT_EXTRA_SUPPORT, DEFAULT_REGION } from './constants';
+import type { PledgeCheckResult, PledgeConfirmation, PledgeRule, Tier, TierItem } from './schemas';
 import type { PledgeCheck, PledgeQuote } from './types';
 
 /** "Lumen — Modular Desk Lamp" → "Lumen". */
@@ -16,127 +8,155 @@ export function shortTitle(title: string) {
   return title.split(' — ')[0] ?? title;
 }
 
-/** "Mon, Nov 16 2026 · 23:59 (TRT)" → "Nov 16". */
-export function deadlineLabel(endsAt: string) {
-  return endsAt.match(/[A-Z][a-z]{2} \d{1,2}/)?.[0] ?? endsAt;
+/** "Nov 16", or a dash while the campaign has no deadline. */
+export function deadlineLabel(deadline: string | null) {
+  return deadline ? formatShortDate(deadline) : '—';
 }
 
-export function regionName(code: RegionCode) {
-  return REGIONS.find((region) => region.code === code)?.name ?? code;
+/** A tier made only of digital items needs no shipping region. */
+export function isDigitalOnly(tier: Tier) {
+  return tier.items.every((item) => item.itemType === 'DIGITAL');
 }
 
-/** "1× Lumen lamp (Graphite)", "1× Assembly guide (digital)". */
-export function rewardItemLabel(item: RewardItem) {
-  return item.kind === 'Digital' && !item.name.toLowerCase().includes('digital')
+/** "1× Lumen lamp", "1× Assembly guide (digital)". */
+export function rewardItemLabel(item: TierItem) {
+  return item.itemType === 'DIGITAL' && !item.name.toLowerCase().includes('digital')
     ? `${item.name} (digital)`
     : item.name;
 }
 
+export function isSoldOut(tier: Tier) {
+  return tier.remainingQuantity !== null && tier.remainingQuantity <= 0;
+}
+
 /** "214 of 500 left" / "Sold out" / "Unlimited". */
-export function availabilityLabel(tier: RewardTier) {
-  if (tier.limit === 0) return 'Unlimited';
-  if (tier.remaining === 0) return 'Sold out';
-  return `${tier.remaining} of ${tier.limit} left`;
+export function availabilityLabel(tier: Pick<Tier, 'quantityLimit' | 'remainingQuantity'>) {
+  if (tier.quantityLimit === null || tier.remainingQuantity === null) return 'Unlimited';
+  if (tier.remainingQuantity <= 0) return 'Sold out';
+  return `${tier.remainingQuantity} of ${tier.quantityLimit} left`;
 }
 
-/** The tier from `?tier=` if it exists, otherwise the popular (or first) tier. */
-export function resolveTier(detail: CampaignDetail, tierId: string | null) {
-  return (
-    detail.tiers.find((tier) => tier.id === tierId) ??
-    detail.tiers.find((tier) => tier.popular) ??
-    detail.tiers[0]
-  );
+/** Stock after a pledge: "213 left" / "Sold out" / "Unlimited". */
+export function remainingLabel(remaining: number | null) {
+  if (remaining === null) return 'Unlimited';
+  return remaining <= 0 ? 'Sold out' : `${remaining} left`;
 }
 
-export function defaultRegion(tier: RewardTier): RegionCode {
-  if (tier.digitalOnly || tier.shipping[DEFAULT_REGION] !== undefined) return DEFAULT_REGION;
-  return REGIONS.find((region) => tier.shipping[region.code] !== undefined)?.code ?? DEFAULT_REGION;
+/** The tier from `?tier=` if it exists, otherwise the first tier that isn't sold out. */
+export function resolveTier(tiers: Tier[], tierNo: number | null) {
+  return tiers.find((tier) => tier.tierNo === tierNo) ?? tiers.find((tier) => !isSoldOut(tier)) ?? tiers[0];
 }
 
-export function shippingCost(tier: RewardTier, region: RegionCode) {
-  return tier.digitalOnly ? 0 : (tier.shipping[region] ?? 0);
+/** A positive whole number from a URL parameter, or null. */
+export function parseIdParam(value: string | null) {
+  if (!value || !/^\d+$/.test(value)) return null;
+  const id = Number(value);
+  return id > 0 ? id : null;
 }
 
-export function minimumPledge(tier: RewardTier, region: RegionCode) {
-  return tier.minPledge + shippingCost(tier, region);
-}
-
-export function defaultAmount(tier: RewardTier) {
-  return String(minimumPledge(tier, defaultRegion(tier)) + DEFAULT_EXTRA_SUPPORT);
-}
-
-/** Parses the amount field; empty or invalid input counts as $0 (as in the design). */
+/** Parses the amount field; empty or invalid input counts as $0. */
 export function parseAmount(value: string) {
   const amount = Number.parseFloat(value);
-  return Number.isFinite(amount) ? amount : 0;
+  return Number.isFinite(amount) ? Math.round(amount * 100) / 100 : 0;
 }
 
 interface QuoteInput {
-  tier: RewardTier;
-  region: RegionCode;
+  tier: Tier;
+  ships: boolean;
+  shipCost: number;
   amount: number;
   balance: number;
+}
+
+export function buildQuote({ tier, ships, shipCost, amount, balance }: QuoteInput): PledgeQuote {
+  const minimum = tier.minAmount + shipCost;
+  return { ships, shipCost, minimum, amount, extra: Math.max(0, amount - minimum), balanceAfter: balance - amount };
+}
+
+interface CheckContext {
+  tier: Tier;
+  quote: PledgeQuote;
+  digital: boolean;
+  regionName: string;
   deadline: string;
+  live: boolean;
+  balance: number | null;
 }
 
-/** Totals and the "Pledge checks" list for the current form state (Pledge.dc.html renderVals). */
-export function buildQuote({ tier, region, amount, balance, deadline }: QuoteInput): PledgeQuote {
-  const ships = tier.digitalOnly || tier.shipping[region] !== undefined;
-  const shipCost = shippingCost(tier, region);
-  const minimum = tier.minPledge + shipCost;
-  const name = regionName(region);
-  const soldOut = tier.limit > 0 && tier.remaining === 0;
-  const minLabel = formatCurrency(tier.minPledge);
+/** Wording for a passed check; the backend only sends a message when a check fails. */
+function passedText(rule: PledgeRule, { tier, quote, digital, regionName, deadline }: CheckContext) {
+  switch (rule) {
+    case 'CAMPAIGN_NOT_LIVE':
+      return `Campaign is live (ends ${deadline})`;
+    case 'TIER_NOT_SHIPPED':
+      return digital ? 'Digital reward — no shipping needed' : `Reward ships to ${regionName}`;
+    case 'AMOUNT_TOO_LOW':
+      return `Amount covers ${formatCurrency(tier.minAmount)} + ${formatCurrency(quote.shipCost)} shipping`;
+    case 'TIER_SOLD_OUT':
+      return tier.remainingQuantity === null
+        ? 'Reward has no backer limit'
+        : `Reward is not sold out — ${tier.remainingQuantity} left`;
+    case 'OWN_CAMPAIGN':
+      return 'You are not the owner or a team member';
+    case 'ALREADY_PLEDGED':
+      return 'You haven’t backed this campaign yet';
+    case 'INSUFFICIENT_BALANCE':
+      return 'Wallet balance covers this pledge';
+  }
+}
 
-  const checks: PledgeCheck[] = [
-    { id: 'live', ok: true, text: `Campaign is live (ends ${deadline})` },
-    {
-      id: 'ships',
-      ok: ships,
-      text: tier.digitalOnly
-        ? 'Digital reward — no shipping needed'
-        : ships
-          ? `Reward ships to ${name}`
-          : `Reward doesn’t ship to ${name}`,
-    },
-    {
-      id: 'amount',
-      ok: amount >= minimum,
-      text:
-        amount >= minimum
-          ? `Amount covers ${minLabel} + ${formatCurrency(shipCost)} shipping`
-          : `Amount must be at least ${formatCurrencyCents(minimum)}`,
-    },
-    {
-      id: 'stock',
-      ok: !soldOut,
-      text: soldOut
-        ? 'Reward is sold out'
-        : tier.limit === 0
-          ? 'Reward has no backer limit'
-          : `Reward is not sold out — ${tier.remaining} left`,
-    },
-    { id: 'team', ok: true, text: 'You are not the owner or a team member' },
-    {
-      id: 'wallet',
-      ok: amount <= balance,
-      text: amount <= balance ? 'Wallet balance covers this pledge' : 'Not enough wallet balance — add funds',
-    },
+function failedText(rule: PledgeRule, { quote, regionName }: CheckContext) {
+  switch (rule) {
+    case 'CAMPAIGN_NOT_LIVE':
+      return 'This campaign is not accepting pledges';
+    case 'TIER_NOT_SHIPPED':
+      return `Reward doesn’t ship to ${regionName}`;
+    case 'AMOUNT_TOO_LOW':
+      return `Amount must be at least ${formatCurrencyCents(quote.minimum)}`;
+    case 'TIER_SOLD_OUT':
+      return 'Reward is sold out';
+    case 'OWN_CAMPAIGN':
+      return 'You can’t back a campaign you own or work on';
+    case 'ALREADY_PLEDGED':
+      return 'You have already backed this campaign';
+    case 'INSUFFICIENT_BALANCE':
+      return 'Not enough wallet balance — add funds';
+  }
+}
+
+/**
+ * The checklist: the server's result when there is one for the current form, otherwise the checks
+ * the client can work out itself (live, shipping, amount, stock, wallet) while the server answers.
+ */
+export function buildChecks(server: PledgeCheckResult | null, context: CheckContext): PledgeCheck[] {
+  if (server) {
+    return server.checks.map((check) => {
+      const rule = check.code as PledgeRule;
+      const ok = check.passed;
+      const text = ok ? (passedText(rule, context) ?? check.code) : (check.message ?? failedText(rule, context) ?? check.code);
+      return { id: check.code, ok, text };
+    });
+  }
+
+  const { tier, quote, live, balance } = context;
+  const local: [PledgeRule, boolean][] = [
+    ['CAMPAIGN_NOT_LIVE', live],
+    ['TIER_NOT_SHIPPED', quote.ships],
+    ['AMOUNT_TOO_LOW', quote.amount >= quote.minimum],
+    ['TIER_SOLD_OUT', !isSoldOut(tier)],
   ];
-
-  return {
-    ships,
-    shipCost,
-    minimum,
-    amount,
-    extra: Math.max(0, amount - minimum),
-    balanceAfter: balance - amount,
-    checks,
-    allOk: checks.every((check) => check.ok),
-  };
+  if (balance !== null) local.push(['INSUFFICIENT_BALANCE', quote.amount <= balance]);
+  return local.map(([rule, ok]) => ({
+    id: rule,
+    ok,
+    text: ok ? passedText(rule, context) : failedText(rule, context),
+  }));
 }
 
-/** The stretch goal a pledge pushes the campaign past, if any. */
-export function unlockedStretchGoal(goals: StretchGoal[], before: number, after: number) {
-  return goals.find((goal) => goal.amount > before && goal.amount <= after);
+/** Stretch goals this pledge pushed the campaign past (the response lists every unlocked goal). */
+export function goalsUnlockedByPledge(confirmation: PledgeConfirmation) {
+  const before = confirmation.currentAmount - confirmation.pledge.amount;
+  return confirmation.unlockedStretchGoals.filter(
+    (goal) => goal.targetAmount > before && goal.targetAmount <= confirmation.currentAmount,
+  );
 }

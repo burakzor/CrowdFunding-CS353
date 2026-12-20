@@ -6,7 +6,6 @@ import { routes } from '@/constants/routes';
 
 import DeadlineReminders from './_components/DeadlineReminders';
 import NotificationsPanel from './_components/NotificationsPanel';
-import { SAMPLE_NOTIFICATIONS } from './_lib/sample-data';
 
 export const metadata: Metadata = {
   title: 'Notifications',
@@ -25,7 +24,7 @@ export default function NotificationsPage() {
         }
       />
       <div className="flex flex-wrap items-start gap-6">
-        <NotificationsPanel notifications={SAMPLE_NOTIFICATIONS} />
+        <NotificationsPanel />
         <DeadlineReminders />
       </div>
     </main>

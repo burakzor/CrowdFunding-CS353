@@ -62,7 +62,7 @@ export default function FundingPanel({ campaign, backBlockedReason }: FundingPan
           Back this campaign
         </ButtonLink>
       )}
-      <DeadlineReminder endsAt={campaign.endsAt} />
+      <DeadlineReminder campaignId={summary.id} endsAt={campaign.endsAt} />
       <ReferralLink link={campaign.referralLink} />
     </aside>
   );

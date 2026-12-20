@@ -1,6 +1,7 @@
 import type { BadgeTone } from '@/components/ui/Badge';
 
-import type { ReportFilter, ReportStatus } from './types';
+import type { ReportStatus } from './schemas';
+import type { ReportFilter } from './types';
 
 export const REPORT_STATUS: Record<ReportStatus, { label: string; tone: BadgeTone }> = {
   OPEN: { label: 'Open', tone: 'amber' },

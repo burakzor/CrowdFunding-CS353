@@ -6,8 +6,7 @@ import { routes } from '@/constants/routes';
 
 import AccountTabs from '../../_components/AccountTabs';
 import CampaignDashboard from './_components/CampaignDashboard';
-import FundedCampaignPanels from './_components/FundedCampaignPanels';
-import { DEFAULT_SELECTED_CAMPAIGN, SAMPLE_CREATOR_CAMPAIGNS } from './_lib/sample-data';
+import ReferralCreditCard from './_components/ReferralCreditCard';
 
 export const metadata: Metadata = {
   title: 'My campaigns',
@@ -22,11 +21,8 @@ export default function MyCampaignsPage() {
         action={<ButtonLink href={routes.startCampaign}>Start a new campaign</ButtonLink>}
       />
       <AccountTabs current="campaigns" />
-      <CampaignDashboard
-        campaigns={SAMPLE_CREATOR_CAMPAIGNS}
-        defaultSelectedId={DEFAULT_SELECTED_CAMPAIGN}
-        fundedPanels={<FundedCampaignPanels />}
-      />
+      <CampaignDashboard />
+      <ReferralCreditCard />
     </main>
   );
 }

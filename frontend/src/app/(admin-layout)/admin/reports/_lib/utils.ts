@@ -1,5 +1,6 @@
 import { RELIABILITY_FAIR, RELIABILITY_GOOD } from './constants';
-import type { DeliveryReport, ReportFilter } from './types';
+import type { DeliveryReport } from './schemas';
+import type { ReportFilter } from './types';
 
 export function matchesFilter(report: DeliveryReport, filter: ReportFilter) {
   return filter === 'all' || report.status === filter;
@@ -7,6 +8,11 @@ export function matchesFilter(report: DeliveryReport, filter: ReportFilter) {
 
 export function isOpenReport(report: DeliveryReport) {
   return report.status === 'OPEN' || report.status === 'IN_REVIEW';
+}
+
+/** Display number, e.g. `#DR-118`. */
+export function reportNumber(report: DeliveryReport) {
+  return `#DR-${report.reportId}`;
 }
 
 export function reliabilityTone(score: number | null) {

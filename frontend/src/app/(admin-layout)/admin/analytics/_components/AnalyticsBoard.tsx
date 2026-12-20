@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 
+import QueryErrorMessage from '@/components/features/QueryErrorMessage';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
@@ -14,25 +15,33 @@ import TableHeaderCell from '@/components/ui/TableHeaderCell';
 import { routes } from '@/constants/routes';
 import { formatCurrency, formatCurrencyCents, formatNumber } from '@/lib/format';
 
-import type { CategoryStats, TopCreator, TopReferrer } from '../_lib/types';
+import { useCategoryStats, useTopCreators, useTopReferrers } from '../_lib/hooks/usePlatformAnalytics';
+import type { AnalyticsPeriod } from '../_lib/schemas';
 import { formatNullableCurrency, formatNullablePercent } from '../_lib/utils';
 
-interface AnalyticsBoardProps {
-  categories: CategoryStats[];
-  topCreators: TopCreator[];
-  topReferrers: TopReferrer[];
-}
+const ALL_TIME: AnalyticsPeriod = { from: '', to: '' };
 
 /**
  * Period filter + category performance, top creators and top referrers tables.
  * Mirrors `GET /api/admin/analytics/{categories,top-creators,top-referrers}?from=&to=`.
  */
-export default function AnalyticsBoard({ categories, topCreators, topReferrers }: AnalyticsBoardProps) {
+export default function AnalyticsBoard() {
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
+  // The last valid period; an inverted range keeps showing the previous results.
+  const [period, setPeriod] = useState<AnalyticsPeriod>(ALL_TIME);
+  const categories = useCategoryStats(period);
+  const topCreators = useTopCreators(period);
+  const topReferrers = useTopReferrers(period);
 
   const hasRange = fromDate !== '' || toDate !== '';
   const invalidRange = fromDate !== '' && toDate !== '' && fromDate > toDate;
+
+  function changeRange(from: string, to: string) {
+    setFromDate(from);
+    setToDate(to);
+    if (from === '' || to === '' || from <= to) setPeriod({ from, to });
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -44,21 +53,23 @@ export default function AnalyticsBoard({ categories, topCreators, topReferrers }
               id="analytics-from"
               type="date"
               value={fromDate}
-              onChange={(event) => setFromDate(event.target.value)}
+              onChange={(event) => changeRange(event.target.value, toDate)}
             />
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="analytics-to">To date</Label>
-            <Input id="analytics-to" type="date" value={toDate} onChange={(event) => setToDate(event.target.value)} />
+            <Input
+              id="analytics-to"
+              type="date"
+              value={toDate}
+              onChange={(event) => changeRange(fromDate, event.target.value)}
+            />
           </div>
           {hasRange ? (
             <Button
               variant="secondary"
               size="md"
-              onClick={() => {
-                setFromDate('');
-                setToDate('');
-              }}
+              onClick={() => changeRange('', '')}
             >
               Reset period
             </Button>
@@ -80,7 +91,10 @@ export default function AnalyticsBoard({ categories, topCreators, topReferrers }
           <h2 className="m-0 font-display text-xl font-bold">Performance by category</h2>
           <span className="text-meta text-slate">Parent categories roll up their subcategories automatically.</span>
         </div>
-        <div className="overflow-x-auto">
+        {categories.isError ? (
+          <QueryErrorMessage error={categories.error} subject="category stats" onRetry={() => void categories.refetch()} />
+        ) : null}
+        <div className="overflow-x-auto" aria-busy={categories.isFetching}>
           <Table className="min-w-160">
             <thead>
               <tr>
@@ -93,7 +107,7 @@ export default function AnalyticsBoard({ categories, topCreators, topReferrers }
               </tr>
             </thead>
             <tbody>
-              {categories.map((row) => (
+              {(categories.data ?? []).map((row) => (
                 <tr key={row.categoryId}>
                   <TableCell>
                     <div className="flex items-center gap-2">
@@ -123,7 +137,10 @@ export default function AnalyticsBoard({ categories, topCreators, topReferrers }
             <h2 className="m-0 font-display text-xl font-bold">Top creators</h2>
             <span className="text-meta text-slate">Ranked by gross funds collected</span>
           </div>
-          <div className="overflow-x-auto">
+          {topCreators.isError ? (
+            <QueryErrorMessage error={topCreators.error} subject="top creators" onRetry={() => void topCreators.refetch()} />
+          ) : null}
+          <div className="overflow-x-auto" aria-busy={topCreators.isFetching}>
             <Table className="min-w-120">
               <thead>
                 <tr>
@@ -134,7 +151,7 @@ export default function AnalyticsBoard({ categories, topCreators, topReferrers }
                 </tr>
               </thead>
               <tbody>
-                {topCreators.map((creator) => (
+                {(topCreators.data ?? []).map((creator) => (
                   <tr key={creator.creatorId}>
                     <TableCell className="font-semibold">
                       <Link
@@ -161,7 +178,10 @@ export default function AnalyticsBoard({ categories, topCreators, topReferrers }
             <h2 className="m-0 font-display text-xl font-bold">Top referrers</h2>
             <span className="text-meta text-slate">2% credit paid on funded pledges</span>
           </div>
-          <div className="overflow-x-auto">
+          {topReferrers.isError ? (
+            <QueryErrorMessage error={topReferrers.error} subject="top referrers" onRetry={() => void topReferrers.refetch()} />
+          ) : null}
+          <div className="overflow-x-auto" aria-busy={topReferrers.isFetching}>
             <Table className="min-w-120">
               <thead>
                 <tr>
@@ -172,7 +192,7 @@ export default function AnalyticsBoard({ categories, topCreators, topReferrers }
                 </tr>
               </thead>
               <tbody>
-                {topReferrers.map((referrer) => (
+                {(topReferrers.data ?? []).map((referrer) => (
                   <tr key={referrer.referrerId}>
                     <TableCell className="font-semibold">{`@${referrer.referrerName}`}</TableCell>
                     <TableCell>{formatNumber(referrer.referredPledges)}</TableCell>

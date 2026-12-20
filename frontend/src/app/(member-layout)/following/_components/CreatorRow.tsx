@@ -5,13 +5,16 @@ import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import { routes } from '@/constants/routes';
 import { cn } from '@/lib/cn';
-import { formatNumber } from '@/lib/format';
+import { formatDate, formatNumber, initialsOf } from '@/lib/format';
+import { toneForId } from '@/lib/tone';
 
-import type { FollowedCreator } from '../_lib/types';
+import type { FollowedCreator } from '../_lib/schemas';
 
 interface CreatorRowProps {
   creator: FollowedCreator;
   following: boolean;
+  /** A follow / unfollow request for this row is in flight. */
+  pending: boolean;
   onToggleFollow: () => void;
 }
 
@@ -21,22 +24,22 @@ function liveLabel(count: number) {
 }
 
 /** One followed creator: avatar, name, bio, stats and a Follow/Unfollow toggle. Dims when unfollowed. */
-export default function CreatorRow({ creator, following, onToggleFollow }: CreatorRowProps) {
+export default function CreatorRow({ creator, following, pending, onToggleFollow }: CreatorRowProps) {
   // Unfollowing removes the viewer from the creator's follower count.
-  const followers = creator.followers - (following ? 0 : 1);
+  const followers = Math.max(0, creator.followerCount - (following ? 0 : 1));
   const isLive = creator.liveCampaigns > 0;
 
   return (
     <li className={cn('flex flex-wrap items-start gap-4 border-b border-line px-6 py-5', following ? null : 'opacity-60')}>
-      <Avatar initials={creator.initials} tone={creator.tone} size="2xl" />
+      <Avatar initials={initialsOf(creator.userName)} tone={toneForId(creator.creatorId)} size="2xl" />
       <div className="flex min-w-0 flex-1 basis-80 flex-col gap-1.5">
         <Link
-          href={routes.creator(creator.profileId)}
+          href={routes.creator(creator.creatorId)}
           className="self-start text-body-lg font-bold text-ink no-underline hover:text-primary"
         >
-          {creator.name}
+          {creator.userName}
         </Link>
-        <p className="m-0 text-sm leading-normal text-body">{creator.bio}</p>
+        {creator.bio ? <p className="m-0 text-sm leading-normal text-body">{creator.bio}</p> : null}
         <div className="mt-1 flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-meta">
           <Badge tone={isLive ? 'success' : 'neutral'} size="md" dot>
             {liveLabel(creator.liveCampaigns)}
@@ -48,13 +51,14 @@ export default function CreatorRow({ creator, following, onToggleFollow }: Creat
             </svg>
             <span translate="no">{`${formatNumber(followers)} followers`}</span>
           </span>
-          <span className="text-slate">{`Following since ${creator.followingSince}`}</span>
+          <span className="text-slate">{`Following since ${formatDate(creator.followedSince)}`}</span>
         </div>
       </div>
       <Button
         variant={following ? 'secondary' : 'dark'}
         aria-pressed={following}
-        aria-label={`${following ? 'Unfollow' : 'Follow'} ${creator.name}`}
+        aria-label={`${following ? 'Unfollow' : 'Follow'} ${creator.userName}`}
+        disabled={pending}
         onClick={onToggleFollow}
         className="min-w-28 flex-none"
       >

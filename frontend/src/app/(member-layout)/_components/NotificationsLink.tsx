@@ -4,15 +4,22 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 import { routes } from '@/constants/routes';
+import { useMe } from '@/hooks/useAuth';
 import { cn } from '@/lib/cn';
 
-interface NotificationsLinkProps {
-  unread: number;
-}
+import { useUnreadCount } from '../_lib/hooks/useUnreadCount';
 
-/** Bell button in the member header. Client-only to show the active state on /notifications. */
-export default function NotificationsLink({ unread }: NotificationsLinkProps) {
+/**
+ * Bell button in the member header. Polls GET /api/notifications/unread-count every 10 seconds
+ * (and on tab focus); client-only for the polling and the active state on /notifications.
+ */
+export default function NotificationsLink() {
   const active = usePathname() === routes.notifications;
+  const { data: me } = useMe();
+  const unread = useUnreadCount({ enabled: Boolean(me) }).data ?? 0;
+
+  // Signed out (`me` is null, not just loading): the avatar slot shows Log in instead.
+  if (me === null) return null;
 
   return (
     <Link

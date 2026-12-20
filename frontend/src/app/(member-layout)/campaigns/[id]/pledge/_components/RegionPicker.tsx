@@ -1,21 +1,24 @@
-import { REGIONS } from '@/app/(member-layout)/campaigns/_lib/sample-data';
-import type { RegionCode, RewardTier } from '@/app/(member-layout)/campaigns/_lib/types';
 import { cn } from '@/lib/cn';
+import { formatCurrencyCents } from '@/lib/format';
+
+import type { Region, ShippingOption } from '../_lib/schemas';
 
 interface RegionPickerProps {
-  tier: RewardTier;
-  selected: RegionCode;
-  onSelect: (region: RegionCode) => void;
+  regions: Region[];
+  /** Regions the selected tier ships to, with their shipping cost. */
+  options: ShippingOption[];
+  selected: number | null;
+  onSelect: (regionId: number) => void;
 }
 
-function costLabels(tier: RewardTier, region: RegionCode) {
-  const cost = tier.shipping[region];
-  if (cost === undefined) return { short: 'Not shipped', long: 'This reward doesn’t ship here', ok: false };
-  return { short: `+$${cost}`, long: `+$${cost} shipping`, ok: true };
+function costLabels(option: ShippingOption | undefined) {
+  if (!option) return { short: 'Not shipped', long: 'This reward doesn’t ship here', ok: false };
+  const cost = formatCurrencyCents(option.shippingCost);
+  return { short: `+${cost}`, long: `+${cost} shipping`, ok: true };
 }
 
 /** Radio cards for the shipping region; regions the tier doesn't ship to are shown in amber. */
-export default function RegionPicker({ tier, selected, onSelect }: RegionPickerProps) {
+export default function RegionPicker({ regions, options, selected, onSelect }: RegionPickerProps) {
   return (
     <div className="flex flex-col gap-2.5 md:gap-3.5">
       <div className="flex flex-col gap-1">
@@ -25,16 +28,16 @@ export default function RegionPicker({ tier, selected, onSelect }: RegionPickerP
         </p>
       </div>
       <div role="radiogroup" aria-label="Shipping region" className="grid gap-2 sm:grid-cols-2 md:gap-2.5 xl:grid-cols-3">
-        {REGIONS.map((region) => {
-          const on = region.code === selected;
-          const cost = costLabels(tier, region.code);
+        {regions.map((region) => {
+          const on = region.regionId === selected;
+          const cost = costLabels(options.find((option) => option.regionId === region.regionId));
           return (
             <button
-              key={region.code}
+              key={region.regionId}
               type="button"
               role="radio"
               aria-checked={on}
-              onClick={() => onSelect(region.code)}
+              onClick={() => onSelect(region.regionId)}
               className={cn(
                 'flex min-h-13 cursor-pointer items-center gap-3 rounded-xl px-3.5 text-left text-ink sm:min-h-15 sm:py-3',
                 on ? 'border-2 border-primary bg-primary-wash' : 'border border-line-strong bg-surface',

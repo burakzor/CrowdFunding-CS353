@@ -1,28 +1,37 @@
+import type { ReactNode } from 'react';
+
 import ImagePlaceholder from '@/components/ui/ImagePlaceholder';
 import { cn } from '@/lib/cn';
 import { formatCurrencyCents } from '@/lib/format';
-import type { Tone } from '@/lib/sample-data/types';
+import { toneForId } from '@/lib/tone';
 
-import type { PledgeQuote } from '../_lib/types';
+import type { ConfirmState, PledgeCheck, PledgeQuote } from '../_lib/types';
 import ConfirmAction from './ConfirmAction';
 import PledgeChecks from './PledgeChecks';
 
 interface PledgeSummaryProps {
+  campaignId: number;
   quote: PledgeQuote;
+  checks: PledgeCheck[];
   rewardMinimum: number;
   shippingLabel: string;
-  balance: number;
+  /** Available wallet balance, or null while it loads / when signed out. */
+  balance: number | null;
   campaignTitle: string;
   campaignName: string;
   creatorName: string;
   deadline: string;
-  tone: Tone;
-  successHref: string;
+  confirmState: ConfirmState;
+  onConfirm: () => void;
+  /** Check or confirm errors, shown above the confirm button. */
+  notice?: ReactNode;
 }
 
 /** Pledge summary: totals, wallet hold, pledge checks and the confirm action (desktop/tablet). */
 export default function PledgeSummary({
+  campaignId,
   quote,
+  checks,
   rewardMinimum,
   shippingLabel,
   balance,
@@ -30,11 +39,13 @@ export default function PledgeSummary({
   campaignName,
   creatorName,
   deadline,
-  tone,
-  successHref,
+  confirmState,
+  onConfirm,
+  notice,
 }: PledgeSummaryProps) {
   const total = formatCurrencyCents(quote.amount);
   const overdrawn = quote.balanceAfter < 0;
+  const unknown = '—';
 
   return (
     <aside
@@ -43,7 +54,7 @@ export default function PledgeSummary({
     >
       <h2 className="m-0 font-display text-body-lg font-semibold md:hidden">Summary</h2>
       <div className="hidden items-center gap-3.5 md:flex">
-        <ImagePlaceholder tone={tone} className="h-14 w-18 flex-none rounded-field" />
+        <ImagePlaceholder tone={toneForId(campaignId)} className="h-14 w-18 flex-none rounded-field" />
         <div className="flex flex-col gap-0.5">
           <strong className="text-ui">{campaignTitle}</strong>
           <span className="text-meta text-slate">{`by ${creatorName} · ends ${deadline}`}</span>
@@ -72,7 +83,7 @@ export default function PledgeSummary({
       <div className="flex flex-col gap-1.5 rounded-field bg-mist p-3 text-meta md:gap-2 md:rounded-xl md:p-3.5 md:text-sm" translate="no">
         <div className="flex justify-between gap-3">
           <span className="text-body">Wallet available</span>
-          <span className="font-semibold">{formatCurrencyCents(balance)}</span>
+          <span className="font-semibold">{balance === null ? unknown : formatCurrencyCents(balance)}</span>
         </div>
         <div className="hidden justify-between gap-3 md:flex">
           <span className="text-body">Held for this pledge</span>
@@ -83,16 +94,18 @@ export default function PledgeSummary({
             <span className="md:hidden">Available after hold</span>
             <span className="hidden md:inline">Available after</span>
           </span>
-          <span className={cn('font-bold', overdrawn ? 'text-danger' : 'text-primary')}>
-            {formatCurrencyCents(quote.balanceAfter)}
+          <span className={cn('font-bold', balance !== null && overdrawn ? 'text-danger' : 'text-primary')}>
+            {balance === null ? unknown : formatCurrencyCents(quote.balanceAfter)}
           </span>
         </div>
       </div>
 
-      <PledgeChecks checks={quote.checks} />
+      <PledgeChecks checks={checks} />
+
+      {notice}
 
       <div className="hidden flex-col gap-4.5 md:flex">
-        <ConfirmAction enabled={quote.allOk} total={quote.amount} successHref={successHref} />
+        <ConfirmAction state={confirmState} total={quote.amount} onConfirm={onConfirm} />
         <p className="m-0 text-meta leading-relaxed text-slate">
           {`Your pledge is held, not charged. If ${campaignName} reaches its goal by ${deadline}, the amount is collected; otherwise it is released back to your wallet.`}
         </p>

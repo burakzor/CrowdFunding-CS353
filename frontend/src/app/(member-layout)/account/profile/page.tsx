@@ -5,7 +5,6 @@ import PageTitle from '@/components/ui/PageTitle';
 
 import AccountProfilePanels from './_components/AccountProfilePanels';
 import TeamInvitationsPanel from './_components/TeamInvitationsPanel';
-import { SAMPLE_INVITATIONS } from './_lib/sample-data';
 
 export const metadata: Metadata = {
   title: 'Profile & invitations',
@@ -20,7 +19,7 @@ export default function AccountProfilePage() {
         description="Update your contact details, default shipping address, creator bio and pending campaign team invitations."
       />
       <AccountTabs current="profile" />
-      <AccountProfilePanels invitationsPanel={<TeamInvitationsPanel invitations={SAMPLE_INVITATIONS} />} />
+      <AccountProfilePanels invitationsPanel={<TeamInvitationsPanel />} />
     </main>
   );
 }

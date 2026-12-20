@@ -1,28 +1,10 @@
-export type NotificationKind = 'launch' | 'reminder' | 'goal' | 'wallet';
+/** Icon tile shown next to a notification. */
+export type NotificationKind = 'launch' | 'reminder' | 'goal' | 'wallet' | 'team' | 'alert';
 
-export interface MemberNotification {
-  id: string;
+/** How a notification type is presented: icon, label and where its call to action goes. */
+export interface NotificationPresentation {
   kind: NotificationKind;
-  unread: boolean;
-  /** Already-formatted relative or absolute time ("1 hour ago", "Oct 28"). */
-  time: string;
-  title: string;
-  body: string;
-  cta: string;
-  href: string;
-}
-
-export type ReminderStatus = 'Scheduled' | 'Sent';
-
-export interface DeadlineReminder {
-  id: string;
-  campaign: string;
-  when: string;
-  hoursBefore: number;
-  status: ReminderStatus;
-}
-
-export interface ReminderCampaignOption {
-  campaignId: number;
   label: string;
+  cta: string;
+  href: (campaignId: number) => string;
 }

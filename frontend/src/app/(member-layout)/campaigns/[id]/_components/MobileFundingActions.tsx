@@ -2,18 +2,37 @@
 
 import { useState } from 'react';
 
+import {
+  useCampaignReminder,
+  useDeleteReminder,
+  useSetReminder,
+} from '@/app/(member-layout)/_lib/hooks/useReminders';
 import Button from '@/components/ui/Button';
+import { errorMessage } from '@/lib/http/error-message';
 
 import ClockIcon from './ClockIcon';
 
 interface MobileFundingActionsProps {
+  campaignId: number;
   referralLink: string;
 }
 
-/** Phone layout: one-tap deadline reminder and referral-link copy buttons. */
-export default function MobileFundingActions({ referralLink }: MobileFundingActionsProps) {
-  const [reminded, setReminded] = useState(false);
+/** Hours before the deadline for the one-tap phone reminder (the desktop panel lets you choose). */
+const QUICK_REMINDER_HOURS = 48;
+
+/** Phone layout: one-tap deadline reminder (PUT/DELETE /api/reminders/{id}) and referral-link copy buttons. */
+export default function MobileFundingActions({ campaignId, referralLink }: MobileFundingActionsProps) {
   const [copied, setCopied] = useState(false);
+  const { data: reminder } = useCampaignReminder(campaignId);
+  const save = useSetReminder();
+  const remove = useDeleteReminder();
+  const reminded = Boolean(reminder && !reminder.isSent);
+  const reminderError = save.error ?? remove.error;
+
+  function toggleReminder() {
+    if (reminded) remove.mutate(campaignId);
+    else save.mutate({ campaignId, hoursBefore: QUICK_REMINDER_HOURS });
+  }
 
   async function copyReferral() {
     await navigator.clipboard.writeText(referralLink);
@@ -25,7 +44,8 @@ export default function MobileFundingActions({ referralLink }: MobileFundingActi
       <Button
         variant={reminded ? 'tint' : 'secondary'}
         aria-pressed={reminded}
-        onClick={() => setReminded((value) => !value)}
+        disabled={save.isPending || remove.isPending}
+        onClick={toggleReminder}
         className="text-meta"
       >
         <ClockIcon className="size-4 text-amber-text" />
@@ -48,6 +68,11 @@ export default function MobileFundingActions({ referralLink }: MobileFundingActi
         </svg>
         <span>{copied ? 'Link copied' : 'Referral link'}</span>
       </Button>
+      {reminderError ? (
+        <span role="alert" className="col-span-2 text-meta text-danger">
+          {errorMessage(reminderError)}
+        </span>
+      ) : null}
     </div>
   );
 }

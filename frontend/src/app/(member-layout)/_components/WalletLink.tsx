@@ -4,23 +4,33 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 import { routes } from '@/constants/routes';
+import { useMe } from '@/hooks/useAuth';
 import { cn } from '@/lib/cn';
+import { formatCurrency, formatCurrencyCents } from '@/lib/format';
 
-interface WalletLinkProps {
-  /** Pre-formatted balance, e.g. `$1,130.00`. */
-  balance: string;
-  /** Whole-dollar balance shown on phones, e.g. `$1,130`. */
-  shortBalance: string;
-}
+import { useWallet } from '../_lib/hooks/useWallet';
 
-/** Wallet balance pill in the member header. Client-only to show the active state on the wallet page. */
-export default function WalletLink({ balance, shortBalance }: WalletLinkProps) {
+/** Placeholder while the balance loads or when nobody is signed in. */
+const NO_BALANCE = '—';
+
+/**
+ * Wallet balance pill in the member header (GET /api/wallet, shared with the wallet page's cache).
+ * Client-only for the query and to show the active state on the wallet page.
+ */
+export default function WalletLink() {
   const active = usePathname() === routes.wallet;
+  const { data: me } = useMe();
+  const { data: wallet } = useWallet({ enabled: Boolean(me) });
+
+  // Signed out (`me` is null, not just loading): the avatar slot shows Log in instead.
+  if (me === null) return null;
+  const balance = wallet ? formatCurrencyCents(wallet.balance) : NO_BALANCE;
+  const shortBalance = wallet ? formatCurrency(wallet.balance) : NO_BALANCE;
 
   return (
     <Link
       href={routes.wallet}
-      aria-label={`Wallet balance ${balance}`}
+      aria-label={wallet ? `Wallet balance ${balance}` : 'Wallet'}
       aria-current={active ? 'page' : undefined}
       className={cn(
         'flex h-11 items-center gap-2 rounded-field border px-3 text-sm nav:px-3.5 font-semibold no-underline',
