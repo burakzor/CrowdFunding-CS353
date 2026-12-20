@@ -6,6 +6,8 @@ import java.util.function.Predicate;
 public enum PledgeRule {
     CAMPAIGN_NOT_LIVE(PledgeValidation::campaignIsLive, "Funding has ended or has not started"),
     TIER_NOT_SHIPPED(PledgeValidation::tierShipsToRegion, "This reward does not ship to the selected region"),
+    SHIPPING_ADDRESS_REQUIRED(PledgeValidation::hasAddressIfPhysical,
+            "Add a shipping address to your profile to back a physical reward"),
     AMOUNT_TOO_LOW(PledgeValidation::amountCoversMinPlusShipping,
             "The amount does not cover the minimum pledge plus shipping"),
     TIER_SOLD_OUT(PledgeValidation::tierNotSoldOut, "This reward is sold out"),

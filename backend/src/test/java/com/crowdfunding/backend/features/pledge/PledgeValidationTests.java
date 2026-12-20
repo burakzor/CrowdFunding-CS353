@@ -66,7 +66,10 @@ class PledgeValidationTests {
                 """, Map.of(), Integer.class);
         Map<String, Integer> id = Map.of("id", newBacker);
         jdbc.update("INSERT INTO Member (user_id) VALUES (:id)", id);
-        jdbc.update("INSERT INTO Backer (user_id) VALUES (:id)", id);
+        jdbc.update("""
+                INSERT INTO Backer (user_id, street, city, postal_code, country)
+                VALUES (:id, 'Ataturk Cd. 1', 'Ankara', '06800', 'Turkey')
+                """, id);
         jdbc.update("INSERT INTO Wallet (member_id, balance) VALUES (:id, 100.00)", id);
     }
 
@@ -109,7 +112,7 @@ class PledgeValidationTests {
                         .content("{\"campaignId\": 1, \"tierNo\": 1, \"regionId\": 1, \"amount\": 55}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.valid").value(true))
-                .andExpect(jsonPath("$.checks.length()").value(7));
+                .andExpect(jsonPath("$.checks.length()").value(8));
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM Pledge WHERE backer_id = :id",
                 Map.of("id", newBacker), Integer.class)).isZero();
     }
@@ -125,6 +128,16 @@ class PledgeValidationTests {
     }
 
     @Test
+    void requiresAnAddressForPhysicalRewardsOnly() {
+        jdbc.update("""
+                UPDATE Backer SET street = NULL, city = NULL, postal_code = NULL, country = NULL
+                WHERE user_id = :id
+                """, Map.of("id", newBacker));
+        assertThat(failures(newBacker, LAMP, 1, TURKEY, "55")).containsExactly("SHIPPING_ADDRESS_REQUIRED");
+        assertThat(failures(newBacker, LAMP, 2, TURKEY, "10")).isEmpty();
+    }
+
+    @Test
     void rejectsSoldOutTier() {
         // Elif and Zeynep hold this tier.
         jdbc.update("UPDATE RewardTier SET quantity_limit = 2 WHERE campaign_id = 1 AND tier_no = 1", Map.of());
@@ -135,8 +148,9 @@ class PledgeValidationTests {
 
     @Test
     void rejectsOwnerAndTeamMember() {
-        assertThat(failures(DENIZ, LAMP, 1, TURKEY, "55")).containsExactly("OWN_CAMPAIGN");
-        assertThat(failures(MERT, LAMP, 1, TURKEY, "55")).containsExactly("OWN_CAMPAIGN");
+        // The digital tier, because neither of them has an address.
+        assertThat(failures(DENIZ, LAMP, 2, TURKEY, "55")).containsExactly("OWN_CAMPAIGN");
+        assertThat(failures(MERT, LAMP, 2, TURKEY, "55")).containsExactly("OWN_CAMPAIGN");
     }
 
     @Test
