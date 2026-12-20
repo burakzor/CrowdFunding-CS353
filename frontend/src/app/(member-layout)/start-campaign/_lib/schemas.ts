@@ -94,3 +94,28 @@ export const stretchGoalFormSchema = z.object({
   description: z.string().trim().min(1, 'Describe what backers unlock'),
 });
 export type StretchGoalFormValues = z.infer<typeof stretchGoalFormSchema>;
+
+export const teamRoleSchema = z.enum(['MANAGER', 'DESIGNER', 'ENGINEER', 'MARKETER', 'DEVELOPER', 'OTHER']);
+export type TeamRoleValue = z.infer<typeof teamRoleSchema>;
+
+export const invitationCandidateSchema = z.object({
+  memberId: z.number().int(),
+  userName: z.string(),
+});
+export type InvitationCandidate = z.infer<typeof invitationCandidateSchema>;
+export const invitationCandidateListSchema = z.array(invitationCandidateSchema);
+
+export const invitationResponseSchema = z.object({
+  campaignId: z.number().int(),
+  title: z.string(),
+  memberId: z.number().int(),
+  role: z.string(),
+  status: z.string(),
+});
+export type InvitationApiResponse = z.infer<typeof invitationResponseSchema>;
+
+export const inviteMemberFormSchema = z.object({
+  memberId: z.number().int().positive('Select a member from search results'),
+  role: teamRoleSchema,
+});
+export type InviteMemberFormValues = z.infer<typeof inviteMemberFormSchema>;

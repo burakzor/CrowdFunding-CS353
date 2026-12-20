@@ -13,11 +13,18 @@ import {
   deleteCampaignTier,
   deleteStretchGoal,
   getCampaignItems,
+  inviteTeamMember,
+  searchInviteeCandidates,
   submitCampaignDraft,
   updateCampaignDraft,
   type SaveCampaignPayload,
 } from '../api';
-import type { RewardItemFormValues, RewardTierFormValues, StretchGoalFormValues } from '../schemas';
+import type {
+  InviteMemberFormValues,
+  RewardItemFormValues,
+  RewardTierFormValues,
+  StretchGoalFormValues,
+} from '../schemas';
 
 export function useCampaignItems(campaignId: number | null) {
   return useQuery({
@@ -118,6 +125,26 @@ export function useDeleteStretchGoal(campaignId: number) {
     mutationFn: (goalNo: number) => deleteStretchGoal(campaignId, goalNo),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.goals(campaignId) });
+    },
+  });
+}
+
+export function useSearchInviteeCandidates(campaignId: number | null, query: string) {
+  const trimmed = query.trim();
+  return useQuery({
+    queryKey: queryKeys.campaigns.inviteeSearch(campaignId ?? 0, trimmed),
+    queryFn: () => searchInviteeCandidates(campaignId!, trimmed),
+    enabled: campaignId !== null && campaignId > 0 && trimmed.length >= 2,
+  });
+}
+
+export function useInviteTeamMember(campaignId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ memberId, role }: InviteMemberFormValues) => inviteTeamMember(campaignId, memberId, role),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.team(campaignId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.inviteeSearchRoot(campaignId) });
     },
   });
 }

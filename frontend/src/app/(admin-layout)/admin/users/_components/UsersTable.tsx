@@ -9,10 +9,12 @@ import UserStatusSelect from './UserStatusSelect';
 
 interface UsersTableProps {
   users: PlatformUser[];
-  onStatusChange: (id: string, status: AccountStatus) => void;
+  currentAdminId?: number | null;
+  updatingUserId?: number | null;
+  onStatusChange: (userId: number, status: AccountStatus) => void;
 }
 
-export default function UsersTable({ users, onStatusChange }: UsersTableProps) {
+export default function UsersTable({ users, currentAdminId, updatingUserId, onStatusChange }: UsersTableProps) {
   return (
     <div className="overflow-x-auto">
       <Table className="min-w-215">
@@ -26,35 +28,41 @@ export default function UsersTable({ users, onStatusChange }: UsersTableProps) {
           </tr>
         </thead>
         <tbody>
-          {users.map((user) => (
-            <tr key={user.id}>
-              <TableCell>
-                <div className="flex flex-col">
-                  <strong>{user.name}</strong>
-                  <span className="text-meta text-slate">{`@${user.handle}`}</span>
-                </div>
-              </TableCell>
-              <TableCell className="text-body">{user.email}</TableCell>
-              <TableCell>
-                <div className="flex flex-wrap gap-1">
-                  {user.roles.map((role) => (
-                    <Badge key={role} tone={ROLE_TONE[role]} shape="tag">
-                      {role}
-                    </Badge>
-                  ))}
-                </div>
-              </TableCell>
-              <TableCell className="text-body">{user.registeredOn}</TableCell>
-              <TableCell>
-                <UserStatusSelect
-                  id={`user-status-${user.id}`}
-                  userName={user.name}
-                  status={user.status}
-                  onChange={(status) => onStatusChange(user.id, status)}
-                />
-              </TableCell>
-            </tr>
-          ))}
+          {users.map((user) => {
+            const numericId = Number(user.id);
+            const isSelf = currentAdminId !== undefined && currentAdminId !== null && numericId === currentAdminId;
+            const isUpdating = updatingUserId === numericId;
+            return (
+              <tr key={user.id}>
+                <TableCell>
+                  <div className="flex flex-col">
+                    <strong>{user.name}</strong>
+                    <span className="text-meta text-slate">{`@${user.handle}`}</span>
+                  </div>
+                </TableCell>
+                <TableCell className="text-body">{user.email}</TableCell>
+                <TableCell>
+                  <div className="flex flex-wrap gap-1">
+                    {user.roles.map((role) => (
+                      <Badge key={role} tone={ROLE_TONE[role]} shape="tag">
+                        {role}
+                      </Badge>
+                    ))}
+                  </div>
+                </TableCell>
+                <TableCell className="text-body">{user.registeredOn}</TableCell>
+                <TableCell>
+                  <UserStatusSelect
+                    id={`user-status-${user.id}`}
+                    userName={user.name}
+                    status={user.status}
+                    disabled={isSelf || isUpdating}
+                    onChange={(status) => onStatusChange(numericId, status)}
+                  />
+                </TableCell>
+              </tr>
+            );
+          })}
         </tbody>
       </Table>
     </div>

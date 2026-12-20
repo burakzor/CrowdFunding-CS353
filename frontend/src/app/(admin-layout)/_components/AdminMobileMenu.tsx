@@ -4,12 +4,14 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
 
+import { routes } from '@/constants/routes';
 import { cn } from '@/lib/cn';
 
 import { ADMIN_NAV, isAdminNavActive } from '../_lib/admin-nav';
 
 interface AdminMobileMenuProps {
   adminLabel: string;
+  signedIn: boolean;
   onLogout: () => void;
 }
 
@@ -17,7 +19,7 @@ interface AdminMobileMenuProps {
  * Menu button of the admin header below the `nav` breakpoint (900px), where the
  * section links, administrator name and Log out are hidden from the bar.
  */
-export default function AdminMobileMenu({ adminLabel, onLogout }: AdminMobileMenuProps) {
+export default function AdminMobileMenu({ adminLabel, signedIn, onLogout }: AdminMobileMenuProps) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
 
@@ -63,16 +65,26 @@ export default function AdminMobileMenu({ adminLabel, onLogout }: AdminMobileMen
           </nav>
           <div className="mt-1 flex flex-col gap-2 border-t border-ink-line px-3.5 pt-3 pb-1.5">
             <span className="text-sm text-ink-muted">{adminLabel}</span>
-            <button
-              type="button"
-              onClick={() => {
-                setOpen(false);
-                onLogout();
-              }}
-              className="cursor-pointer border-0 bg-transparent p-0 text-left text-ui font-semibold text-surface hover:text-amber"
-            >
-              Log out
-            </button>
+            {signedIn ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  onLogout();
+                }}
+                className="cursor-pointer border-0 bg-transparent p-0 text-left text-ui font-semibold text-surface hover:text-amber"
+              >
+                Log out
+              </button>
+            ) : (
+              <Link
+                href={routes.login}
+                onClick={() => setOpen(false)}
+                className="text-ui font-semibold text-surface no-underline hover:text-amber"
+              >
+                Log in
+              </Link>
+            )}
           </div>
         </div>
       ) : null}

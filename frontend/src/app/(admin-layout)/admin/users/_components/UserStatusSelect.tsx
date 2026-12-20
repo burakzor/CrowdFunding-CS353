@@ -8,6 +8,7 @@ interface UserStatusSelectProps {
   id: string;
   userName: string;
   status: AccountStatus;
+  disabled?: boolean;
   onChange: (status: AccountStatus) => void;
 }
 
@@ -16,7 +17,7 @@ function isAccountStatus(value: string): value is AccountStatus {
 }
 
 /** Account status dropdown with a coloured dot (green active, orange suspended, grey disabled). */
-export default function UserStatusSelect({ id, userName, status, onChange }: UserStatusSelectProps) {
+export default function UserStatusSelect({ id, userName, status, disabled, onChange }: UserStatusSelectProps) {
   return (
     <div className="flex items-center gap-2.5">
       <span aria-hidden="true" className={cn('size-2 flex-none rounded-full', STATUS_DOT[status])} />
@@ -27,6 +28,7 @@ export default function UserStatusSelect({ id, userName, status, onChange }: Use
         id={id}
         fieldSize="sm"
         value={status}
+        disabled={disabled}
         onChange={(event) => {
           if (isAccountStatus(event.target.value)) onChange(event.target.value);
         }}
