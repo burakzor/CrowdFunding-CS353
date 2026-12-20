@@ -1,44 +1,32 @@
 import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 
-import { getSampleCampaignDetail } from '@/app/(member-layout)/campaigns/_lib/sample-data';
-import { routes } from '@/constants/routes';
-
-import PledgeForm from './_components/PledgeForm';
-import PledgeFormFromUrl from './_components/PledgeFormFromUrl';
-import PledgeHeading from './_components/PledgeHeading';
-import PledgeMobileHeader from './_components/PledgeMobileHeader';
-import { shortTitle } from './_lib/utils';
+import PledgeScreen from './_components/PledgeScreen';
+import { parseIdParam } from './_lib/utils';
 
 interface PledgeContentProps {
   params: Promise<{ id: string }>;
 }
 
+const SHELL = <main className="mx-auto flex w-full max-w-content flex-1 px-4 pt-9 pb-24 md:px-6" />;
+
 async function PledgeContent({ params }: PledgeContentProps) {
   const { id } = await params;
-  const detail = getSampleCampaignDetail(id);
-  if (!detail) notFound();
+  const campaignId = parseIdParam(id);
+  if (campaignId === null) notFound();
 
-  const campaignHref = routes.campaign(detail.summary.id);
-
+  // The tier (`?tier=`) and referrer (`?ref=`) are read on the client, inside this boundary.
   return (
-    <>
-      <PledgeMobileHeader campaignName={shortTitle(detail.summary.title)} campaignHref={campaignHref} />
-      <main className="mx-auto flex w-full max-w-content flex-col gap-7 px-4 pt-4 pb-40 md:px-6 md:pt-9 md:pb-24">
-        <PledgeHeading campaignTitle={detail.summary.title} campaignHref={campaignHref} />
-        {/* The shell shows the default tier; the URL's `?tier=` replaces it on the client. */}
-        <Suspense fallback={<PledgeForm detail={detail} tierId={null} />}>
-          <PledgeFormFromUrl detail={detail} />
-        </Suspense>
-      </main>
-    </>
+    <Suspense fallback={SHELL}>
+      <PledgeScreen campaignId={campaignId} />
+    </Suspense>
   );
 }
 
-/** Step 2 of the pledge flow: shipping region, amount and the pledge summary. */
+/** Step 2 of the pledge flow: shipping region, amount, the server's pledge checks and confirmation. */
 export default function PledgePage({ params }: PageProps<'/campaigns/[id]/pledge'>) {
   return (
-    <Suspense fallback={<main className="mx-auto flex w-full max-w-content flex-1 px-4 pt-9 pb-24 md:px-6" />}>
+    <Suspense fallback={SHELL}>
       <PledgeContent params={params} />
     </Suspense>
   );

@@ -40,7 +40,7 @@ export default function MobileFundingSummary({ campaign }: MobileFundingSummaryP
           </div>
         ))}
       </dl>
-      <MobileFundingActions referralLink={campaign.referralLink} />
+      <MobileFundingActions campaignId={campaign.summary.id} referralLink={campaign.referralLink} />
     </section>
   );
 }

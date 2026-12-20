@@ -1,7 +1,8 @@
 import PillToggle from '@/components/ui/PillToggle';
 
 import { REPORT_FILTERS } from '../_lib/constants';
-import type { DeliveryReport, ReportFilter } from '../_lib/types';
+import type { DeliveryReport } from '../_lib/schemas';
+import type { ReportFilter } from '../_lib/types';
 import { matchesFilter } from '../_lib/utils';
 
 interface ReportFiltersProps {

@@ -2,7 +2,6 @@ import Link from 'next/link';
 
 import LogoMark from '@/components/ui/LogoMark';
 import { routes } from '@/constants/routes';
-import { formatCurrency, formatCurrencyCents } from '@/lib/format';
 import { SAMPLE_VIEWER } from '@/lib/sample-data/viewer';
 
 import AccountAvatarLink from './AccountAvatarLink';
@@ -30,11 +29,8 @@ export default function MemberHeader() {
         <PrimaryNav />
         <div className="flex-1" />
         <div className="flex items-center gap-2.5">
-          <WalletLink
-            balance={formatCurrencyCents(viewer.walletBalance)}
-            shortBalance={formatCurrency(viewer.walletBalance)}
-          />
-          <NotificationsLink unread={viewer.unreadNotifications} />
+          <WalletLink />
+          <NotificationsLink />
           <AccountAvatarLink name={viewer.name} initials={viewer.initials} />
         </div>
       </div>

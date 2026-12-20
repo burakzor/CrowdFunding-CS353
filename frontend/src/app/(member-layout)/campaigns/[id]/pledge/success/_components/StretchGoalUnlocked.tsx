@@ -1,13 +1,13 @@
-import type { StretchGoal } from '@/app/(member-layout)/campaigns/_lib/types';
 import { formatCurrency } from '@/lib/format';
 
 interface StretchGoalUnlockedProps {
-  goal: StretchGoal;
+  targetAmount: number;
+  description: string;
   campaignTotal: number;
 }
 
 /** Amber callout shown when the pledge pushed the campaign past a stretch goal. */
-export default function StretchGoalUnlocked({ goal, campaignTotal }: StretchGoalUnlockedProps) {
+export default function StretchGoalUnlocked({ targetAmount, description, campaignTotal }: StretchGoalUnlockedProps) {
   return (
     <section className="flex flex-col gap-3 rounded-2xl border border-amber-border bg-amber-tint px-5.5 py-5">
       <div className="flex items-center gap-2.5">
@@ -17,8 +17,8 @@ export default function StretchGoalUnlocked({ goal, campaignTotal }: StretchGoal
         <h2 className="m-0 text-base font-bold text-amber-ink">Your pledge unlocked a stretch goal</h2>
       </div>
       <p className="m-0 text-ui leading-normal text-amber-ink">
-        <strong translate="no">{formatCurrency(goal.amount)}</strong>
-        <span>{` — ${goal.text} The campaign total is now `}</span>
+        <strong translate="no">{formatCurrency(targetAmount)}</strong>
+        <span>{` — ${description} The campaign total is now `}</span>
         <strong translate="no">{formatCurrency(campaignTotal)}</strong>
         <span>.</span>
       </p>

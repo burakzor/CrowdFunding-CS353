@@ -1,22 +1,19 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
-import type { CampaignDetail, RegionCode } from '@/app/(member-layout)/campaigns/_lib/types';
+import { useWallet } from '@/app/(member-layout)/_lib/hooks/useWallet';
+import InlineMessage from '@/components/ui/InlineMessage';
 import { routes } from '@/constants/routes';
-import { SAMPLE_VIEWER } from '@/lib/sample-data/viewer';
+import { errorMessage, isUnauthorized } from '@/lib/http/error-message';
 
-import { SAMPLE_REFERRER } from '../_lib/sample-data';
-import {
-  buildQuote,
-  deadlineLabel,
-  defaultAmount,
-  defaultRegion,
-  parseAmount,
-  regionName,
-  resolveTier,
-  shortTitle,
-} from '../_lib/utils';
+import { useConfirmPledge } from '../_lib/hooks/useConfirmPledge';
+import { usePledgeCheck } from '../_lib/hooks/usePledgeCheck';
+import { useReferrer, useRegions, useShippingOptions, useTiers } from '../_lib/hooks/usePledgeData';
+import type { PledgeCampaign, PledgeInput } from '../_lib/schemas';
+import type { ConfirmState } from '../_lib/types';
+import { buildChecks, buildQuote, deadlineLabel, isDigitalOnly, parseAmount, shortTitle } from '../_lib/utils';
 import AmountField from './AmountField';
 import MobileConfirmBar from './MobileConfirmBar';
 import PledgeSection from './PledgeSection';
@@ -26,63 +23,139 @@ import RegionPicker from './RegionPicker';
 import SelectedReward from './SelectedReward';
 
 interface PledgeFormProps {
-  detail: CampaignDetail;
-  /** Tier id from `?tier=`; unknown or missing ids fall back to the popular tier. */
-  tierId: string | null;
+  campaign: PledgeCampaign;
+  tierNo: number;
+  /** Member id from `?ref=`; sent with the pledge only if it resolves to a member. */
+  referrerId: number | null;
 }
 
-/** Interactive pledge form: region, amount, live totals, wallet hold and pledge checks. */
-export default function PledgeForm({ detail, tierId }: PledgeFormProps) {
-  const tier = resolveTier(detail, tierId);
-  const [region, setRegion] = useState<RegionCode>(() => defaultRegion(tier));
-  const [amount, setAmount] = useState(() => defaultAmount(tier));
+/** Interactive pledge form: region, amount, live totals, wallet hold, server checks and confirmation. */
+export default function PledgeForm({ campaign, tierNo, referrerId }: PledgeFormProps) {
+  const router = useRouter();
+  const { campaignId } = campaign;
+  const [pickedRegion, setPickedRegion] = useState<number | null>(null);
+  // null = follow the minimum for the selected region until the member types an amount.
+  const [amountText, setAmountText] = useState<string | null>(null);
 
-  const { summary } = detail;
-  const balance = SAMPLE_VIEWER.walletBalance;
-  const deadline = deadlineLabel(detail.endsAt);
-  const campaignName = shortTitle(summary.title);
-  const successHref = routes.pledgeSuccess(summary.id);
-  const quote = buildQuote({ tier, region, amount: parseAmount(amount), balance, deadline });
+  const regions = useRegions();
+  const options = useShippingOptions(campaignId, tierNo);
+  const wallet = useWallet();
+  const referrer = useReferrer(referrerId);
+  const confirm = useConfirmPledge();
+
+  const shippingOptions = options.data ?? [];
+  const regionId = pickedRegion ?? shippingOptions[0]?.regionId ?? null;
+  const tiers = useTiers(campaignId, regionId);
+  const tier = tiers.data?.find((t) => t.tierNo === tierNo);
+
+  const option = shippingOptions.find((o) => o.regionId === regionId);
+  const shipCost = option?.shippingCost ?? 0;
+  const minimum = (tier?.minAmount ?? 0) + shipCost;
+  const amountValue = amountText ?? String(minimum);
+  const amount = parseAmount(amountValue);
+  const input: PledgeInput | null =
+    tier && regionId !== null && amount > 0 ? { campaignId, tierNo, regionId, amount } : null;
+  const check = usePledgeCheck(input);
+
+  if (!tier) {
+    return <p className="m-0 text-sm text-slate">Loading the reward…</p>;
+  }
+
+  const digital = isDigitalOnly(tier);
+  const ships = option !== undefined;
+  const balance = wallet.data?.balance ?? null;
+  const quote = buildQuote({ tier, ships, shipCost, amount, balance: balance ?? 0 });
+  const deadline = deadlineLabel(campaign.deadline);
+  const campaignName = shortTitle(campaign.title);
+  const regionName =
+    option?.regionName ?? regions.data?.find((r) => r.regionId === regionId)?.name ?? 'your region';
+  const serverResult = check.isCurrent ? (check.data ?? null) : null;
+  const checks = buildChecks(serverResult, {
+    tier,
+    quote,
+    digital,
+    regionName,
+    deadline,
+    live: campaign.status === 'LIVE',
+    balance,
+  });
+
+  let confirmState: ConfirmState = 'checking';
+  if (confirm.isPending || confirm.isSuccess) confirmState = 'submitting';
+  else if (isUnauthorized(check.error) || isUnauthorized(wallet.error)) confirmState = 'signed-out';
+  else if (serverResult) confirmState = serverResult.valid ? 'ready' : 'blocked';
+  else if (input === null || checks.some((c) => !c.ok)) confirmState = 'blocked';
+
+  function handleConfirm() {
+    if (!input || confirmState !== 'ready') return;
+    confirm.mutate(
+      { ...input, referrerId: referrer.data?.referrerId ?? null },
+      { onSuccess: () => router.push(routes.pledgeSuccess(campaignId)) },
+    );
+  }
+
+  let notice = null;
+  if (confirm.isError) {
+    notice = (
+      <InlineMessage key="confirm-error" tone="error">
+        <span>{errorMessage(confirm.error, 'The pledge could not be confirmed. Please try again.')}</span>
+      </InlineMessage>
+    );
+  } else if (check.isError && !isUnauthorized(check.error)) {
+    notice = (
+      <InlineMessage key="check-error" tone="error">
+        <span>{errorMessage(check.error, 'The pledge could not be checked.')}</span>
+      </InlineMessage>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-3.5 md:gap-5 lg:flex-row lg:items-start lg:gap-7">
       <div className="flex min-w-0 flex-col gap-3.5 md:gap-5 lg:flex-1">
         <PledgeSection tone="selected">
-          <SelectedReward tier={tier} changeHref={`${routes.campaign(summary.id)}#rewards`} />
+          <SelectedReward tier={tier} changeHref={`${routes.campaign(campaignId)}#rewards`} />
         </PledgeSection>
-        {tier.digitalOnly ? null : (
+        {digital ? null : (
           <PledgeSection>
-            <RegionPicker tier={tier} selected={region} onSelect={(next) => setRegion(next)} />
+            <RegionPicker
+              regions={regions.data ?? []}
+              options={shippingOptions}
+              selected={regionId}
+              onSelect={(next) => setPickedRegion(next)}
+            />
           </PledgeSection>
         )}
         <PledgeSection>
           <AmountField
-            value={amount}
+            value={amountValue}
             minimum={quote.minimum}
-            rewardMinimum={tier.minPledge}
+            rewardMinimum={tier.minAmount}
             shipCost={quote.shipCost}
             valid={quote.amount >= quote.minimum}
-            onChange={(next) => setAmount(next)}
-            onPickMinimum={() => setAmount(String(quote.minimum))}
-            onAdd={(add) => setAmount(String(quote.amount + add))}
+            onChange={(next) => setAmountText(next)}
+            onPickMinimum={() => setAmountText(String(quote.minimum))}
+            onAdd={(add) => setAmountText(String(quote.amount + add))}
           />
         </PledgeSection>
-        <ReferralNote referrer={SAMPLE_REFERRER} campaignName={campaignName} />
+        {referrer.data ? <ReferralNote referrerName={referrer.data.referrerName} campaignName={campaignName} /> : null}
       </div>
 
       <PledgeSummary
+        campaignId={campaignId}
         quote={quote}
-        rewardMinimum={tier.minPledge}
-        shippingLabel={tier.digitalOnly ? 'Digital reward' : regionName(region)}
+        checks={checks}
+        rewardMinimum={tier.minAmount}
+        shippingLabel={digital ? 'Digital reward' : regionName}
         balance={balance}
-        campaignTitle={summary.title}
+        campaignTitle={campaign.title}
         campaignName={campaignName}
-        creatorName={detail.creator.name}
+        creatorName={campaign.creatorName}
         deadline={deadline}
-        tone={summary.tone}
-        successHref={successHref}
+        confirmState={confirmState}
+        onConfirm={handleConfirm}
+        notice={notice}
       />
-      <MobileConfirmBar quote={quote} deadline={deadline} successHref={successHref} />
+      <MobileConfirmBar state={confirmState} total={quote.amount} deadline={deadline} onConfirm={handleConfirm} />
     </div>
   );
 }

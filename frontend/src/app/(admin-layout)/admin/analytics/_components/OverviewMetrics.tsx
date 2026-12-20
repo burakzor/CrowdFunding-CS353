@@ -1,15 +1,27 @@
+'use client';
+
+import QueryErrorMessage from '@/components/features/QueryErrorMessage';
 import Card from '@/components/ui/Card';
 import { formatNumber } from '@/lib/format';
 
-import type { PlatformOverview } from '../_lib/types';
+import { usePlatformOverview } from '../_lib/hooks/usePlatformAnalytics';
 import { formatNullableCurrency, formatNullablePercent } from '../_lib/utils';
 
-interface OverviewMetricsProps {
-  overview: PlatformOverview;
-}
-
 /** Platform-wide KPI summary cards (`GET /api/admin/analytics/overview`). */
-export default function OverviewMetrics({ overview }: OverviewMetricsProps) {
+export default function OverviewMetrics() {
+  const { data: overview, isPending, isError, error, refetch } = usePlatformOverview();
+
+  if (isError) {
+    return <QueryErrorMessage error={error} subject="the platform overview" onRetry={() => void refetch()} />;
+  }
+  if (isPending) {
+    return (
+      <p aria-busy="true" className="m-0 text-sm text-slate">
+        Loading the platform overview…
+      </p>
+    );
+  }
+
   const cards = [
     {
       label: 'Campaign success rate',

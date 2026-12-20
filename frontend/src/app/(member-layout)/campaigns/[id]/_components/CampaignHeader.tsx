@@ -44,7 +44,7 @@ export default function CampaignHeader({ campaign }: CampaignHeaderProps) {
           </Link>
           <span className="text-meta text-slate">{campaignsLabel}</span>
         </div>
-        <FollowButton creatorName={creator.name} />
+        <FollowButton creatorId={creator.id} creatorName={creator.name} />
       </div>
     </div>
   );

@@ -1,4 +1,5 @@
-import Badge from '@/components/ui/Badge';
+import type { PledgeStatus } from '@/app/(member-layout)/_lib/schemas';
+import Badge, { type BadgeTone } from '@/components/ui/Badge';
 import Card from '@/components/ui/Card';
 
 interface DetailRow {
@@ -8,16 +9,25 @@ interface DetailRow {
 
 interface PledgeDetailsProps {
   pledgedOn: string;
+  status: PledgeStatus;
   rows: DetailRow[];
   campaignTotal: string;
   backers: string;
   tierName: string;
-  tierAvailability: string;
+  /** The tier's stock after this pledge; only known right after confirming. */
+  tierAvailability: string | null;
 }
+
+const STATUS: Record<PledgeStatus, { label: string; tone: BadgeTone }> = {
+  HELD: { label: 'Held — pending deadline', tone: 'amber' },
+  CAPTURED: { label: 'Collected', tone: 'success' },
+  REFUNDED: { label: 'Released', tone: 'neutral' },
+};
 
 /** "Pledge details" card: the confirmed pledge and the campaign's updated totals. */
 export default function PledgeDetails({
   pledgedOn,
+  status,
   rows,
   campaignTotal,
   backers,
@@ -35,8 +45,8 @@ export default function PledgeDetails({
         <div className="flex flex-col gap-1">
           <dt className="text-meta text-slate">Status</dt>
           <dd className="m-0">
-            <Badge tone="amber" size="md">
-              Held — pending deadline
+            <Badge tone={STATUS[status].tone} size="md">
+              {STATUS[status].label}
             </Badge>
           </dd>
         </div>
@@ -56,10 +66,12 @@ export default function PledgeDetails({
           <span>Backers </span>
           <strong className="text-ink">{backers}</strong>
         </span>
-        <span>
-          <span>{`${tierName} tier `}</span>
-          <strong className="text-ink">{tierAvailability}</strong>
-        </span>
+        {tierAvailability ? (
+          <span>
+            <span>{`${tierName} tier `}</span>
+            <strong className="text-ink">{tierAvailability}</strong>
+          </span>
+        ) : null}
       </div>
     </Card>
   );

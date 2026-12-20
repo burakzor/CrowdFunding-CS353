@@ -1,11 +1,21 @@
+import type { PledgeStatus } from '@/app/(member-layout)/_lib/schemas';
+
 interface SuccessHeroProps {
   campaignName: string;
   amountLabel: string;
   deadline: string;
+  status: PledgeStatus;
 }
 
-/** Check mark, "You’re backing …!" headline and what happens to the held amount. */
-export default function SuccessHero({ campaignName, amountLabel, deadline }: SuccessHeroProps) {
+const OUTCOME: Record<PledgeStatus, (amount: string, deadline: string) => string> = {
+  HELD: (amount, deadline) =>
+    `${amount} is now held from your wallet. It is collected on ${deadline} if the campaign stays funded — otherwise it is released back to you.`,
+  CAPTURED: (amount) => `The campaign was funded and your ${amount} pledge has been collected.`,
+  REFUNDED: (amount) => `The campaign didn’t reach its goal, so your ${amount} pledge was released back to your wallet.`,
+};
+
+/** Check mark, "You’re backing …!" headline and what happens to the pledged amount. */
+export default function SuccessHero({ campaignName, amountLabel, deadline, status }: SuccessHeroProps) {
   return (
     <div className="flex flex-col items-center gap-4 text-center">
       <span className="flex size-18 items-center justify-center rounded-full bg-primary text-surface ring-10 ring-primary-tint">
@@ -16,9 +26,7 @@ export default function SuccessHero({ campaignName, amountLabel, deadline }: Suc
       <h1 className="m-0 mt-2 font-display text-3xl leading-tight font-bold tracking-display lg:text-display">
         {`You’re backing ${campaignName}!`}
       </h1>
-      <p className="m-0 max-w-140 text-body-lg leading-relaxed text-body">
-        {`${amountLabel} is now held from your wallet. It is collected on ${deadline} if the campaign stays funded — otherwise it is released back to you.`}
-      </p>
+      <p className="m-0 max-w-140 text-body-lg leading-relaxed text-body">{OUTCOME[status](amountLabel, deadline)}</p>
     </div>
   );
 }

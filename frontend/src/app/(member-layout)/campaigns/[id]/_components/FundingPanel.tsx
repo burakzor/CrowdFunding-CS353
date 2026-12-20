@@ -47,7 +47,7 @@ export default function FundingPanel({ campaign }: FundingPanelProps) {
       <ButtonLink href="#rewards" size="xl">
         Back this campaign
       </ButtonLink>
-      <DeadlineReminder endsAt={campaign.endsAt} />
+      <DeadlineReminder campaignId={summary.id} endsAt={campaign.endsAt} />
       <ReferralLink link={campaign.referralLink} />
     </aside>
   );

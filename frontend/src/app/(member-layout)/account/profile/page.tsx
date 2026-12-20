@@ -7,7 +7,7 @@ import AddressForm from './_components/AddressForm';
 import BioForm from './_components/BioForm';
 import ProfileForm from './_components/ProfileForm';
 import TeamInvitationsPanel from './_components/TeamInvitationsPanel';
-import { SAMPLE_ADDRESS, SAMPLE_BIO, SAMPLE_INVITATIONS, SAMPLE_PROFILE } from './_lib/sample-data';
+import { SAMPLE_ADDRESS, SAMPLE_BIO, SAMPLE_PROFILE } from './_lib/sample-data';
 
 export const metadata: Metadata = {
   title: 'Profile & invitations',
@@ -28,7 +28,7 @@ export default function AccountProfilePage() {
           <AddressForm initialAddress={SAMPLE_ADDRESS} />
         </div>
         <div className="flex flex-col gap-6">
-          <TeamInvitationsPanel invitations={SAMPLE_INVITATIONS} />
+          <TeamInvitationsPanel />
           <BioForm initialBio={SAMPLE_BIO} />
         </div>
       </div>

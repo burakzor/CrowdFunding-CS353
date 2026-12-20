@@ -46,6 +46,10 @@ export const queryKeys = {
     shippingOptions: (campaignId: number, tierNo: number) =>
       ['pledges', 'shipping-options', campaignId, tierNo] as const,
     referrer: (referrerId: number) => ['pledges', 'referrer', referrerId] as const,
+    check: (input: { campaignId: number; tierNo: number; regionId: number; amount: number }) =>
+      ['pledges', 'check', input] as const,
+    /** The POST /api/pledges response, kept client-side for the "Pledge confirmed" page. */
+    confirmation: (campaignId: number) => ['pledges', 'confirmation', campaignId] as const,
   },
   surveys: {
     mine: ['surveys', 'mine'] as const,
@@ -63,6 +67,8 @@ export const queryKeys = {
   notifications: {
     all: ['notifications'] as const,
     list: (page: number, size: number) => ['notifications', 'list', page, size] as const,
+    /** The paged feed loaded with `useInfiniteQuery` ("Show older"). */
+    feed: (size: number) => ['notifications', 'feed', size] as const,
     unreadCount: ['notifications', 'unread-count'] as const,
   },
   reminders: {

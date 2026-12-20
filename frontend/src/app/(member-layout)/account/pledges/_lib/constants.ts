@@ -1,6 +1,8 @@
+import type { PledgeStatus } from '@/app/(member-layout)/_lib/schemas';
 import type { BadgeTone } from '@/components/ui/Badge';
 
-import type { PledgeFilter, PledgeStatus } from './types';
+import type { ReportStatus } from './schemas';
+import type { PledgeFilter } from './types';
 
 export const STATUS_TAG: Record<PledgeStatus, { label: string; tone: BadgeTone }> = {
   HELD: { label: 'Held', tone: 'amber' },
@@ -15,7 +17,9 @@ export const FILTERS: { id: PledgeFilter; label: string }[] = [
   { id: 'REFUNDED', label: 'Released' },
 ];
 
-/** Pledge opened on first load (the one with an open survey in the design). */
-export const DEFAULT_SELECTED_PLEDGE = 'garden';
-
-export const SURVEY_DUE = 'Due Dec 22 · your answers can be edited until then.';
+export const REPORT_STATUS_LABEL: Record<ReportStatus, string> = {
+  OPEN: 'Open',
+  IN_REVIEW: 'In review',
+  RESOLVED: 'Resolved',
+  REJECTED: 'Rejected',
+};

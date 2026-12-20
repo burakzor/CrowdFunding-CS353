@@ -5,7 +5,6 @@ import PageTitle from '@/components/ui/PageTitle';
 import { routes } from '@/constants/routes';
 
 import FollowingList from './_components/FollowingList';
-import { SAMPLE_FOLLOWED_CREATORS } from './_lib/sample-data';
 
 export const metadata: Metadata = {
   title: 'Following',
@@ -23,7 +22,7 @@ export default function FollowingPage() {
           </ButtonLink>
         }
       />
-      <FollowingList creators={SAMPLE_FOLLOWED_CREATORS} />
+      <FollowingList />
     </main>
   );
 }

@@ -1,29 +1,55 @@
 'use client';
 
-import { type ReactNode, useState } from 'react';
+import { useState } from 'react';
 
-import type { CreatorCampaign } from '../_lib/types';
+import QueryErrorMessage from '@/components/features/QueryErrorMessage';
+import ButtonLink from '@/components/ui/ButtonLink';
+import { routes } from '@/constants/routes';
+
+import { STATUSES_WITH_STATS } from '../_lib/constants';
+import { useMyCampaigns } from '../_lib/hooks/useCreatorDashboard';
 import CampaignList from './CampaignList';
 import CampaignOverview from './CampaignOverview';
+import CampaignPerformance from './CampaignPerformance';
+import FundedCampaignPanels from './FundedCampaignPanels';
 
-interface CampaignDashboardProps {
-  campaigns: CreatorCampaign[];
-  defaultSelectedId: string;
-  /** Payout, surveys and shipments; shown when the selected campaign was funded. */
-  fundedPanels: ReactNode;
-}
+/** Campaign list (GET /api/me/campaigns) on the left, the selected campaign's panels on the right. */
+export default function CampaignDashboard() {
+  const { data: campaigns, isPending, isError, error, refetch } = useMyCampaigns();
+  const [selectedId, setSelectedId] = useState<number | null>(null);
 
-/** Campaign list on the left, the selected campaign's status panels on the right. */
-export default function CampaignDashboard({ campaigns, defaultSelectedId, fundedPanels }: CampaignDashboardProps) {
-  const [selectedId, setSelectedId] = useState(defaultSelectedId);
-  const selected = campaigns.find((c) => c.id === selectedId) ?? campaigns[0];
+  if (isError) {
+    return <QueryErrorMessage error={error} subject="your campaigns" onRetry={() => void refetch()} />;
+  }
+  if (isPending) {
+    return (
+      <p aria-busy="true" className="m-0 text-sm text-slate">
+        Loading your campaigns…
+      </p>
+    );
+  }
+  if (campaigns.length === 0) {
+    return (
+      <div className="flex flex-col items-start gap-3 rounded-card border border-line bg-surface px-6 py-5">
+        <p className="m-0 text-sm text-slate">You haven’t created a campaign yet.</p>
+        <ButtonLink href={routes.startCampaign}>Start a campaign</ButtonLink>
+      </div>
+    );
+  }
+
+  const selected = campaigns.find((c) => c.campaignId === selectedId) ?? campaigns[0];
 
   return (
     <div className="flex flex-wrap items-start gap-6">
-      <CampaignList campaigns={campaigns} selectedId={selected.id} onSelect={(id) => setSelectedId(id)} />
+      <CampaignList campaigns={campaigns} selectedId={selected.campaignId} onSelect={(id) => setSelectedId(id)} />
       <div className="flex min-w-0 grow-999 basis-160 flex-col gap-5">
         <CampaignOverview campaign={selected} />
-        {selected.status === 'SUCCESSFUL' ? fundedPanels : null}
+        {STATUSES_WITH_STATS.includes(selected.status) ? (
+          <CampaignPerformance key={`stats-${selected.campaignId}`} campaignId={selected.campaignId} />
+        ) : null}
+        {selected.status === 'SUCCESSFUL' ? (
+          <FundedCampaignPanels key={`funded-${selected.campaignId}`} campaignId={selected.campaignId} />
+        ) : null}
       </div>
     </div>
   );

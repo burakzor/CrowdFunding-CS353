@@ -2,27 +2,58 @@
 
 import { useState } from 'react';
 
+import {
+  useCampaignReminder,
+  useDeleteReminder,
+  useSetReminder,
+} from '@/app/(member-layout)/_lib/hooks/useReminders';
 import Button from '@/components/ui/Button';
 import Select from '@/components/ui/Select';
+import { errorMessage } from '@/lib/http/error-message';
 
 import ClockIcon from './ClockIcon';
 
 interface DeadlineReminderProps {
+  campaignId: number;
   endsAt: string;
 }
 
-const REMINDER_OPTIONS = [
-  { hours: '1', label: '1 hour before' },
-  { hours: '6', label: '6 hours before' },
-  { hours: '24', label: '24 hours before' },
-  { hours: '48', label: '48 hours before' },
-  { hours: '72', label: '72 hours before' },
-];
+const REMINDER_HOURS = [1, 6, 24, 48, 72];
+const DEFAULT_HOURS = 48;
 
-/** Pick how long before the deadline to be reminded, then toggle the reminder (local state for now). */
-export default function DeadlineReminder({ endsAt }: DeadlineReminderProps) {
-  const [hours, setHours] = useState('48');
-  const [reminded, setReminded] = useState(false);
+function hoursLabel(hours: number) {
+  return hours === 1 ? '1 hour before' : `${hours} hours before`;
+}
+
+/**
+ * Pick how long before the deadline to be reminded (GET/PUT/DELETE /api/reminders/{campaignId}).
+ * With a reminder set, the button removes it; choosing another time turns it into "Update".
+ */
+export default function DeadlineReminder({ campaignId, endsAt }: DeadlineReminderProps) {
+  const { data: reminder } = useCampaignReminder(campaignId);
+  const save = useSetReminder();
+  const remove = useDeleteReminder();
+  const [picked, setPicked] = useState<number | null>(null);
+
+  const saved = reminder && !reminder.isSent ? reminder.hoursBefore : null;
+  const hours = picked ?? saved ?? DEFAULT_HOURS;
+  // A reminder set elsewhere (e.g. 12 hours on /notifications) still needs to be selectable.
+  const options = REMINDER_HOURS.includes(hours) ? REMINDER_HOURS : [...REMINDER_HOURS, hours].sort((a, b) => a - b);
+  const isSet = saved !== null && saved === hours;
+  const busy = save.isPending || remove.isPending;
+  const error = save.error ?? remove.error;
+
+  function handleClick() {
+    if (isSet) {
+      remove.mutate(campaignId, { onSuccess: () => setPicked(null) });
+    } else {
+      save.mutate({ campaignId, hoursBefore: hours }, { onSuccess: () => setPicked(null) });
+    }
+  }
+
+  let label = 'Remind me';
+  if (isSet) label = 'Reminder set';
+  else if (saved !== null) label = 'Update';
 
   return (
     <div className="flex flex-col gap-2.5 rounded-xl bg-mist p-3.5">
@@ -33,28 +64,33 @@ export default function DeadlineReminder({ endsAt }: DeadlineReminderProps) {
       <div className="flex gap-2">
         <Select
           id="deadline-reminder"
-          value={hours}
-          onChange={(event) => {
-            setHours(event.target.value);
-            setReminded(false);
-          }}
+          value={String(hours)}
+          onChange={(event) => setPicked(Number(event.target.value))}
           className="flex-1 border-line-strong"
         >
-          {REMINDER_OPTIONS.map((option) => (
-            <option key={option.hours} value={option.hours}>
-              {option.label}
+          {options.map((option) => (
+            <option key={option} value={option}>
+              {hoursLabel(option)}
             </option>
           ))}
         </Select>
         <Button
-          variant={reminded ? 'tint' : 'secondary'}
-          aria-pressed={reminded}
-          onClick={() => setReminded((value) => !value)}
+          variant={isSet ? 'tint' : 'secondary'}
+          aria-pressed={isSet}
+          aria-label={isSet ? 'Reminder set. Remove reminder' : undefined}
+          disabled={busy}
+          onClick={handleClick}
         >
-          {reminded ? 'Reminder set' : 'Remind me'}
+          {label}
         </Button>
       </div>
-      <span className="text-meta text-slate">{`Ends ${endsAt}`}</span>
+      {error ? (
+        <span role="alert" className="text-meta text-danger">
+          {errorMessage(error)}
+        </span>
+      ) : (
+        <span className="text-meta text-slate">{reminder?.isSent ? `Reminder sent · ends ${endsAt}` : `Ends ${endsAt}`}</span>
+      )}
     </div>
   );
 }

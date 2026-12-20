@@ -1,0 +1,62 @@
+import type { Pledge } from '@/app/(member-layout)/_lib/schemas';
+import { formatDate, formatShortDate } from '@/lib/format';
+
+import type { MyShipment } from './schemas';
+import type { ShipmentStep } from './types';
+
+/** Row subtitle: "Lamp tier · ends Nov 16" / "Lamp tier · collected" / "Lamp tier · released". */
+export function pledgeMeta(pledge: Pledge) {
+  if (pledge.status === 'CAPTURED') return `${pledge.tierTitle} · collected`;
+  if (pledge.status === 'REFUNDED') return `${pledge.tierTitle} · released`;
+  return pledge.deadline ? `${pledge.tierTitle} · ends ${formatShortDate(pledge.deadline)}` : pledge.tierTitle;
+}
+
+/** What happens (or happened) to the pledged money. */
+export function pledgeNote(pledge: Pledge) {
+  if (pledge.status === 'CAPTURED') return 'The campaign reached its goal and your pledge was collected.';
+  if (pledge.status === 'REFUNDED') {
+    return 'The campaign didn’t reach its goal or was stopped, so the amount went back to your wallet.';
+  }
+  const until = pledge.deadline ? ` until ${formatDate(pledge.deadline)}` : ' until the deadline';
+  return `The amount is held in your wallet${until}. It is collected only if the campaign reaches its goal.`;
+}
+
+/** Preparing → Shipped → Delivered (or Lost / Returned) with dates and tracking. */
+export function shipmentSteps(shipment: MyShipment): ShipmentStep[] {
+  const shipped = shipment.status !== 'PREPARING';
+  const tracking = [shipment.carrier, shipment.trackingNo].filter(Boolean).join(' · ');
+  const estimate = shipment.estimatedDelivery ? `Estimated ${formatDate(shipment.estimatedDelivery)}` : 'Not delivered yet';
+
+  const last: ShipmentStep =
+    shipment.status === 'LOST' || shipment.status === 'RETURNED'
+      ? {
+          label: shipment.status === 'LOST' ? 'Lost in transit' : 'Returned to the creator',
+          detail: 'The creator has been told. You can report the problem below.',
+          state: 'failed',
+        }
+      : {
+          label: 'Delivered',
+          detail: shipment.deliveredAt
+            ? `${formatDate(shipment.deliveredAt)}${shipment.late ? ' · late' : ''}`
+            : `${estimate}${shipment.late ? ' · overdue' : ''}`,
+          state: shipment.status === 'DELIVERED' ? 'done' : 'todo',
+        };
+
+  return [
+    { label: 'Preparing', detail: `${shipment.tierTitle} · to ${shipment.regionName}`, state: 'done' },
+    {
+      label: 'Shipped',
+      detail: shipped ? [shipment.shipDate ? formatDate(shipment.shipDate) : null, tracking || null].filter(Boolean).join(' · ') || 'On its way' : 'Not shipped yet',
+      state: shipped ? 'done' : 'todo',
+    },
+    last,
+  ];
+}
+
+/** A backer can report a missing reward once the estimated delivery date has passed. */
+export function canReportShipment(shipment: MyShipment, today = new Date()) {
+  if (shipment.status === 'DELIVERED') return false;
+  if (shipment.status === 'LOST' || shipment.status === 'RETURNED' || shipment.late) return true;
+  if (!shipment.estimatedDelivery) return false;
+  return new Date(`${shipment.estimatedDelivery}T23:59:59`) < today;
+}

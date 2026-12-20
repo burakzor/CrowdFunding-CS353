@@ -2,9 +2,13 @@
 
 import { useState } from 'react';
 
-import { DEFAULT_SELECTED_PLEDGE } from '../_lib/constants';
-import { SAMPLE_DELIVERY_REPORTS, SAMPLE_PLEDGES } from '../_lib/sample-data';
-import type { DeliveryReport, PledgeFilter } from '../_lib/types';
+import { useMyPledges } from '@/app/(member-layout)/_lib/hooks/useMyPledges';
+import QueryErrorMessage from '@/components/features/QueryErrorMessage';
+import ButtonLink from '@/components/ui/ButtonLink';
+import { routes } from '@/constants/routes';
+
+import { useMyDeliveryReports, useMyShipments, useMySurveys } from '../_lib/hooks/useMyPledgeExtras';
+import type { PledgeFilter } from '../_lib/types';
 import DeliveryReportPanel from './DeliveryReportPanel';
 import PledgeFilters from './PledgeFilters';
 import PledgeOverview from './PledgeOverview';
@@ -12,17 +16,40 @@ import PledgeRow from './PledgeRow';
 import ShipmentPanel from './ShipmentPanel';
 import SurveyPanel from './SurveyPanel';
 
-const NEW_REPORT_STATUS: DeliveryReport['status'] = 'Open';
-
-/** Filterable pledge list with the selected pledge's details, survey, shipment and delivery report. */
+/** Filterable pledge list (GET /api/pledges) with the selected pledge's survey, shipment and delivery report. */
 export default function PledgesBrowser() {
+  const pledges = useMyPledges();
+  const surveys = useMySurveys();
+  const shipments = useMyShipments();
+  const reports = useMyDeliveryReports();
   const [filter, setFilter] = useState<PledgeFilter>('all');
-  const [selectedId, setSelectedId] = useState(DEFAULT_SELECTED_PLEDGE);
-  const [answeredSurveys, setAnsweredSurveys] = useState<string[]>([]);
-  const [reports, setReports] = useState(SAMPLE_DELIVERY_REPORTS);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
 
-  const visible = SAMPLE_PLEDGES.filter((pledge) => filter === 'all' || pledge.status === filter);
-  const selected = SAMPLE_PLEDGES.find((pledge) => pledge.id === selectedId) ?? SAMPLE_PLEDGES[0];
+  if (pledges.isError) {
+    return <QueryErrorMessage error={pledges.error} subject="your pledges" onRetry={() => void pledges.refetch()} />;
+  }
+  if (!pledges.data) {
+    return (
+      <p aria-busy="true" className="m-0 text-sm text-slate">
+        Loading your pledges…
+      </p>
+    );
+  }
+  if (pledges.data.length === 0) {
+    return (
+      <div className="flex flex-col items-start gap-3 rounded-card border border-line bg-surface px-6 py-5">
+        <p className="m-0 text-sm text-slate">You haven’t backed any campaigns yet.</p>
+        <ButtonLink href={routes.explore}>Explore campaigns</ButtonLink>
+      </div>
+    );
+  }
+
+  const all = pledges.data;
+  const visible = all.filter((pledge) => filter === 'all' || pledge.status === filter);
+  const selected = all.find((pledge) => pledge.campaignId === selectedId) ?? visible[0] ?? all[0];
+  const pledgeSurveys = (surveys.data ?? []).filter((survey) => survey.campaignId === selected.campaignId);
+  const shipment = shipments.data?.find((s) => s.campaignId === selected.campaignId);
+  const report = reports.data?.find((r) => r.campaignId === selected.campaignId);
 
   return (
     <>
@@ -37,10 +64,10 @@ export default function PledgesBrowser() {
             <ul key="list" className="m-0 list-none p-0">
               {visible.map((pledge) => (
                 <PledgeRow
-                  key={pledge.id}
+                  key={pledge.campaignId}
                   pledge={pledge}
-                  selected={pledge.id === selected.id}
-                  onSelect={() => setSelectedId(pledge.id)}
+                  selected={pledge.campaignId === selected.campaignId}
+                  onSelect={() => setSelectedId(pledge.campaignId)}
                 />
               ))}
             </ul>
@@ -53,25 +80,16 @@ export default function PledgesBrowser() {
 
         <div className="flex min-w-0 flex-col gap-4.5 lg:flex-1 lg:basis-130">
           <PledgeOverview pledge={selected} />
-          {selected.hasSurvey ? (
-            <SurveyPanel
-              answered={answeredSurveys.includes(selected.id)}
-              onSubmit={() =>
-                setAnsweredSurveys((ids) => (ids.includes(selected.id) ? ids : [...ids, selected.id]))
-              }
-            />
-          ) : null}
-          {selected.shipment ? <ShipmentPanel shipment={selected.shipment} /> : null}
-          {selected.shipment ? (
+          {pledgeSurveys.map((survey) => (
+            <SurveyPanel key={`${survey.campaignId}-${survey.surveyNo}`} survey={survey} />
+          ))}
+          {shipment ? <ShipmentPanel shipment={shipment} /> : null}
+          {selected.status === 'CAPTURED' && (shipment || report) ? (
             <DeliveryReportPanel
-              key={selected.id}
-              report={reports[selected.id]}
-              onSend={(text) =>
-                setReports((current) => ({
-                  ...current,
-                  [selected.id]: { status: NEW_REPORT_STATUS, date: 'Today', text },
-                }))
-              }
+              key={selected.campaignId}
+              campaignId={selected.campaignId}
+              shipment={shipment}
+              report={report}
             />
           ) : null}
         </div>

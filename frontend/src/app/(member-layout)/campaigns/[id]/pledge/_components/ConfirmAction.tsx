@@ -1,22 +1,39 @@
 import Button from '@/components/ui/Button';
 import ButtonLink from '@/components/ui/ButtonLink';
+import { routes } from '@/constants/routes';
 import { formatCurrencyCents } from '@/lib/format';
 
+import type { ConfirmState } from '../_lib/types';
+
 interface ConfirmActionProps {
-  enabled: boolean;
+  state: ConfirmState;
   total: number;
-  successHref: string;
+  onConfirm: () => void;
 }
 
-/** "Confirm pledge · $110.00", or a disabled button while a pledge check fails. */
-export default function ConfirmAction({ enabled, total, successHref }: ConfirmActionProps) {
-  return enabled ? (
-    <ButtonLink key="confirm" href={successHref} variant="primary" size="xl" className="w-full">
+const BLOCKED_LABEL: Record<Exclude<ConfirmState, 'ready' | 'signed-out'>, string> = {
+  checking: 'Checking your pledge…',
+  blocked: 'Resolve the checks above',
+  submitting: 'Confirming…',
+};
+
+/** "Confirm pledge · $110.00", a disabled button while checks run or fail, or a log-in link. */
+export default function ConfirmAction({ state, total, onConfirm }: ConfirmActionProps) {
+  if (state === 'signed-out') {
+    return (
+      <ButtonLink key="login" href={routes.login} variant="primary" size="xl" className="w-full">
+        Log in to back this campaign
+      </ButtonLink>
+    );
+  }
+
+  return state === 'ready' ? (
+    <Button key="confirm" variant="primary" size="xl" className="w-full" onClick={onConfirm}>
       {`Confirm pledge · ${formatCurrencyCents(total)}`}
-    </ButtonLink>
+    </Button>
   ) : (
     <Button key="blocked" disabled size="xl" className="w-full">
-      Resolve the checks above
+      {BLOCKED_LABEL[state]}
     </Button>
   );
 }

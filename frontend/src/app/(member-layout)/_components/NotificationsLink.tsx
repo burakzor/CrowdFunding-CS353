@@ -6,13 +6,15 @@ import { usePathname } from 'next/navigation';
 import { routes } from '@/constants/routes';
 import { cn } from '@/lib/cn';
 
-interface NotificationsLinkProps {
-  unread: number;
-}
+import { useUnreadCount } from '../_lib/hooks/useUnreadCount';
 
-/** Bell button in the member header. Client-only to show the active state on /notifications. */
-export default function NotificationsLink({ unread }: NotificationsLinkProps) {
+/**
+ * Bell button in the member header. Polls GET /api/notifications/unread-count every 10 seconds
+ * (and on tab focus); client-only for the polling and the active state on /notifications.
+ */
+export default function NotificationsLink() {
   const active = usePathname() === routes.notifications;
+  const unread = useUnreadCount().data ?? 0;
 
   return (
     <Link

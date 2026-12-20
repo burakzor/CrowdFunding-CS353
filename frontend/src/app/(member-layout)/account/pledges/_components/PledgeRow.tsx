@@ -1,13 +1,15 @@
+import type { Pledge } from '@/app/(member-layout)/_lib/schemas';
 import Badge from '@/components/ui/Badge';
 import { cn } from '@/lib/cn';
 import { formatCurrencyCents } from '@/lib/format';
 import type { Tone } from '@/lib/sample-data/types';
+import { toneForId } from '@/lib/tone';
 
 import { STATUS_TAG } from '../_lib/constants';
-import type { MyPledge } from '../_lib/types';
+import { pledgeMeta } from '../_lib/utils';
 
 interface PledgeRowProps {
-  pledge: MyPledge;
+  pledge: Pledge;
   selected: boolean;
   onSelect: () => void;
 }
@@ -39,10 +41,10 @@ export default function PledgeRow({ pledge, selected, onSelect }: PledgeRowProps
           selected ? 'bg-primary-wash' : 'bg-surface hover:bg-mist',
         )}
       >
-        <span aria-hidden="true" className={cn('h-11 w-13 flex-none rounded-field', THUMB[pledge.tone])} />
+        <span aria-hidden="true" className={cn('h-11 w-13 flex-none rounded-field', THUMB[toneForId(pledge.campaignId)])} />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <strong className="text-ui">{pledge.title}</strong>
-          <span className="text-meta text-slate">{pledge.meta}</span>
+          <strong className="text-ui">{pledge.campaignTitle}</strong>
+          <span className="text-meta text-slate">{pledgeMeta(pledge)}</span>
         </span>
         <span className="flex flex-col items-end gap-1">
           <strong className="text-ui" translate="no">

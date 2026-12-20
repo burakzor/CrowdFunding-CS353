@@ -2,58 +2,72 @@
 
 import { useState } from 'react';
 
-import type { DeliveryReport, ReportChange, ReportFilter, ReportStatus } from '../_lib/types';
+import QueryErrorMessage from '@/components/features/QueryErrorMessage';
+
+import { useDeliveryReports, useHandleDeliveryReport } from '../_lib/hooks/useDeliveryReports';
+import type { ReportStatus } from '../_lib/schemas';
+import type { ReportFilter } from '../_lib/types';
+import { isOpenReport } from '../_lib/utils';
 import ReportDetail from './ReportDetail';
 import ReportFilters from './ReportFilters';
 import ReportsTable from './ReportsTable';
 
-interface ReportsBoardProps {
-  reports: DeliveryReport[];
-  defaultSelectedId: string;
-}
-
-const CLOSED_DEFAULT_NOTE: Partial<Record<ReportStatus, string>> = {
-  RESOLVED: 'Resolved.',
-  REJECTED: 'Rejected.',
-};
-
-/** Status filter, the reports table and the selected report's detail panel. */
-export default function ReportsBoard({ reports, defaultSelectedId }: ReportsBoardProps) {
+/** Status filter, the reports table (GET /api/admin/delivery-reports) and the selected report's detail panel. */
+export default function ReportsBoard() {
+  const { data: reports, isPending, isError, error, refetch } = useDeliveryReports();
+  const handle = useHandleDeliveryReport();
   const [filter, setFilter] = useState<ReportFilter>('all');
-  const [selectedId, setSelectedId] = useState(defaultSelectedId);
-  const [changes, setChanges] = useState<Record<string, ReportChange>>({});
-  const [notes, setNotes] = useState<Record<string, string>>({});
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [notes, setNotes] = useState<Record<number, string>>({});
 
-  const current = reports.map((report) => ({ ...report, ...changes[report.id] }));
-  const selected = current.find((r) => r.id === selectedId) ?? current[0];
-  if (!selected) return null;
+  if (isError) {
+    return <QueryErrorMessage error={error} subject="the delivery reports" onRetry={() => void refetch()} />;
+  }
+  if (isPending) {
+    return (
+      <p aria-busy="true" className="m-0 text-sm text-slate">
+        Loading delivery reports…
+      </p>
+    );
+  }
 
-  const note = notes[selected.id] ?? '';
+  // Default to the oldest report still waiting for an administrator.
+  const firstOpen = [...reports].reverse().find(isOpenReport);
+  const selected = reports.find((r) => r.reportId === selectedId) ?? firstOpen ?? reports[0];
 
-  function close(status: ReportStatus) {
-    setChanges((prev) => ({
-      ...prev,
-      [selected.id]: { status, handledOn: 'Today', note: note.trim() || CLOSED_DEFAULT_NOTE[status] },
-    }));
+  if (!selected) {
+    return <p className="m-0 rounded-card border border-line bg-surface px-6 py-5 text-sm text-slate">No delivery reports yet.</p>;
+  }
+
+  const note = notes[selected.reportId] ?? '';
+
+  function changeStatus(status: ReportStatus) {
+    const trimmed = note.trim();
+    handle.mutate({ reportId: selected.reportId, status, ...(trimmed ? { resolutionNote: trimmed } : {}) });
   }
 
   return (
     <>
-      <ReportFilters reports={current} filter={filter} onFilterChange={(value) => setFilter(value)} />
+      <ReportFilters reports={reports} filter={filter} onFilterChange={(value) => setFilter(value)} />
       <div className="flex flex-wrap items-start gap-6">
         <ReportsTable
-          reports={current}
+          reports={reports}
           filter={filter}
-          selectedId={selected.id}
-          onSelect={(id) => setSelectedId(id)}
+          selectedId={selected.reportId}
+          onSelect={(id) => {
+            setSelectedId(id);
+            handle.reset();
+          }}
         />
         <ReportDetail
           report={selected}
           note={note}
-          onNoteChange={(value) => setNotes((prev) => ({ ...prev, [selected.id]: value }))}
-          onStartReview={() => setChanges((prev) => ({ ...prev, [selected.id]: { status: 'IN_REVIEW' } }))}
-          onResolve={() => close('RESOLVED')}
-          onReject={() => close('REJECTED')}
+          busy={handle.isPending}
+          error={handle.isError ? handle.error : null}
+          onNoteChange={(value) => setNotes((prev) => ({ ...prev, [selected.reportId]: value }))}
+          onStartReview={() => changeStatus('IN_REVIEW')}
+          onResolve={() => changeStatus('RESOLVED')}
+          onReject={() => changeStatus('REJECTED')}
         />
       </div>
     </>
