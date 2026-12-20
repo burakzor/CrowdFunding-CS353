@@ -6,6 +6,7 @@ import { dateTimeSchema } from '@/lib/http/schemas';
 export const followedCreatorSchema = z.object({
   creatorId: z.number(),
   userName: z.string(),
+  fullName: z.string(),
   followedSince: dateTimeSchema,
   bio: z.string().nullable(),
   liveCampaigns: z.number(),

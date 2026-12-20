@@ -66,6 +66,7 @@ export type Referrer = z.infer<typeof referrerSchema>;
 export const PLEDGE_RULES = [
   'CAMPAIGN_NOT_LIVE',
   'TIER_NOT_SHIPPED',
+  'SHIPPING_ADDRESS_REQUIRED',
   'AMOUNT_TOO_LOW',
   'TIER_SOLD_OUT',
   'OWN_CAMPAIGN',

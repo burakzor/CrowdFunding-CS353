@@ -22,6 +22,7 @@ export const unreadCountSchema = z.object({ unread: z.number() });
 /** `CreatorProfileResponse` from GET /api/creators/{creatorId}. */
 export const creatorProfileSchema = z.object({
   userName: z.string(),
+  fullName: z.string(),
   bio: z.string().nullable(),
   followerCount: z.number(),
   following: z.boolean(),

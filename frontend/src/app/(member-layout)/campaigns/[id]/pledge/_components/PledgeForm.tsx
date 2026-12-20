@@ -93,7 +93,9 @@ export default function PledgeForm({ campaign, tierNo, referrerId }: PledgeFormP
   });
   // Shipments copy the backer's profile address, so a physical reward needs one before pledging.
   const needsAddress = !digital && me !== undefined && me !== null && !hasShippingAddress(me.address);
-  const checks = digital || !me ? serverChecks : [...serverChecks, addressCheck(!needsAddress)];
+  const serverHasAddressCheck = serverChecks.some((c) => c.id === 'SHIPPING_ADDRESS_REQUIRED');
+  const checks =
+    digital || !me || serverHasAddressCheck ? serverChecks : [...serverChecks, addressCheck(!needsAddress)];
 
   let confirmState: ConfirmState = 'checking';
   if (confirm.isPending || confirm.isSuccess) confirmState = 'submitting';

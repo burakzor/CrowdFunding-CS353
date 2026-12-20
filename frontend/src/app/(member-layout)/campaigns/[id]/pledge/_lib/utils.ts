@@ -24,10 +24,13 @@ export function hasShippingAddress(address: MemberAddress | null) {
   return Boolean(address && [address.street, address.city, address.postalCode, address.country].every((f) => f.trim()));
 }
 
-/** The client-side "shipping address" row added to the checks for a reward with physical items. */
+/**
+ * The client-side "shipping address" row for a reward with physical items, shown until the server's
+ * SHIPPING_ADDRESS_REQUIRED check for the current form arrives.
+ */
 export function addressCheck(saved: boolean): PledgeCheck {
   return {
-    id: 'SHIPPING_ADDRESS',
+    id: 'SHIPPING_ADDRESS_REQUIRED',
     ok: saved,
     text: saved ? 'Shipping address saved in your profile' : 'Add a shipping address to your profile',
   };
@@ -105,6 +108,8 @@ function passedText(rule: PledgeRule, { tier, quote, digital, regionName, deadli
       return `Campaign is live (ends ${deadline})`;
     case 'TIER_NOT_SHIPPED':
       return digital ? 'Digital reward — no shipping needed' : `Reward ships to ${regionName}`;
+    case 'SHIPPING_ADDRESS_REQUIRED':
+      return digital ? 'No shipping address needed' : 'Shipping address saved in your profile';
     case 'AMOUNT_TOO_LOW':
       return `Amount covers ${formatCurrency(tier.minAmount)} + ${formatCurrency(quote.shipCost)} shipping`;
     case 'TIER_SOLD_OUT':
@@ -126,6 +131,8 @@ function failedText(rule: PledgeRule, { quote, regionName }: CheckContext) {
       return 'This campaign is not accepting pledges';
     case 'TIER_NOT_SHIPPED':
       return `Reward doesn’t ship to ${regionName}`;
+    case 'SHIPPING_ADDRESS_REQUIRED':
+      return 'Add a shipping address to your profile';
     case 'AMOUNT_TOO_LOW':
       return `Amount must be at least ${formatCurrencyCents(quote.minimum)}`;
     case 'TIER_SOLD_OUT':

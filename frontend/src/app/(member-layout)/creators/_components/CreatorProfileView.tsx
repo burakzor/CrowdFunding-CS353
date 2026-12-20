@@ -54,7 +54,7 @@ export default function CreatorProfileView({ creatorId }: CreatorProfileViewProp
   }
 
   const cards = campaigns.data.map(toCreatorCampaign);
-  const name = campaigns.data[0]?.creatorName ?? profile.data.userName;
+  const name = profile.data.fullName;
   const liveCampaigns = cards.filter((campaign) => campaign.status === 'live').length;
 
   return (
@@ -69,6 +69,7 @@ export default function CreatorProfileView({ creatorId }: CreatorProfileViewProp
       <CreatorHero
         creatorId={creatorId}
         name={name}
+        userName={profile.data.userName}
         initials={initialsOf(name)}
         tone={toneForId(creatorId)}
         bio={profile.data.bio}
