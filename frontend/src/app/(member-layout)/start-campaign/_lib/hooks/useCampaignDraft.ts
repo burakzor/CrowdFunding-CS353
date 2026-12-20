@@ -13,6 +13,7 @@ import {
   deleteCampaignTier,
   deleteStretchGoal,
   getCampaignItems,
+  getPendingInvitations,
   inviteTeamMember,
   searchInviteeCandidates,
   submitCampaignDraft,
@@ -129,6 +130,14 @@ export function useDeleteStretchGoal(campaignId: number) {
   });
 }
 
+export function usePendingInvitations(campaignId: number | null) {
+  return useQuery({
+    queryKey: queryKeys.campaigns.invitations(campaignId ?? 0),
+    queryFn: () => getPendingInvitations(campaignId!),
+    enabled: campaignId !== null && campaignId > 0,
+  });
+}
+
 export function useSearchInviteeCandidates(campaignId: number | null, query: string) {
   const trimmed = query.trim();
   return useQuery({
@@ -144,6 +153,7 @@ export function useInviteTeamMember(campaignId: number) {
     mutationFn: ({ memberId, role }: InviteMemberFormValues) => inviteTeamMember(campaignId, memberId, role),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.team(campaignId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.invitations(campaignId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.inviteeSearchRoot(campaignId) });
     },
   });

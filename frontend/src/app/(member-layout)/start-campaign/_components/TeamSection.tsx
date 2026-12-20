@@ -13,7 +13,11 @@ import { avatarToneForId } from '@/lib/campaigns/mappers';
 import { cn } from '@/lib/cn';
 import { AppError } from '@/lib/http/app-error';
 
-import { useInviteTeamMember, useSearchInviteeCandidates } from '../_lib/hooks/useCampaignDraft';
+import {
+  useInviteTeamMember,
+  usePendingInvitations,
+  useSearchInviteeCandidates,
+} from '../_lib/hooks/useCampaignDraft';
 import { TEAM_ROLES } from '../_lib/sample-data';
 import {
   inviteMemberFormSchema,
@@ -29,27 +33,21 @@ interface TeamSectionProps {
   disabled?: boolean;
 }
 
-interface SentInvitation {
-  memberId: number;
-  userName: string;
-  role: string;
-}
-
 function formatRole(role: string) {
   return role.charAt(0).toUpperCase() + role.slice(1).toLowerCase();
 }
 
-/** Step 4: live campaign team list + owner-only member search & invitation flow. */
+/** Step 4: live campaign team list + persisted pending invitations + owner-only search & invite flow. */
 export default function TeamSection({ campaignId, team, disabled }: TeamSectionProps) {
   const [query, setQuery] = useState('');
   const [selectedCandidate, setSelectedCandidate] = useState<InvitationCandidate | null>(null);
   const [role, setRole] = useState<TeamRoleValue>('DESIGNER');
-  const [sentInvitations, setSentInvitations] = useState<SentInvitation[]>([]);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const trimmedQuery = query.trim();
   const canSearch = campaignId !== null && !disabled && trimmedQuery.length >= 2;
+  const { data: pendingInvitations } = usePendingInvitations(campaignId);
   const {
     data: candidates,
     isFetching: searching,
@@ -100,10 +98,6 @@ export default function TeamSection({ campaignId, team, disabled }: TeamSectionP
     const target = selectedCandidate!;
     inviteMember.mutate(parsed.data, {
       onSuccess: (created) => {
-        setSentInvitations((prev) => [
-          ...prev.filter((item) => item.memberId !== target.memberId),
-          { memberId: target.memberId, userName: target.userName, role: created.role },
-        ]);
         setStatusMessage(`Invitation sent to @${target.userName} as ${formatRole(created.role)}.`);
         setSelectedCandidate(null);
         setQuery('');
@@ -116,6 +110,7 @@ export default function TeamSection({ campaignId, team, disabled }: TeamSectionP
     });
   }
 
+  const pendingList = pendingInvitations ?? [];
   const candidateList = candidates ?? [];
   const searchErrorMsg = searchError
     ? AppError.is(searchError)
@@ -142,19 +137,25 @@ export default function TeamSection({ campaignId, team, disabled }: TeamSectionP
         <p className="m-0 text-sm text-slate">You will appear here as Owner once your draft is saved.</p>
       )}
 
-      {sentInvitations.length > 0 ? (
+      {pendingList.length > 0 ? (
         <div className="flex flex-col gap-1.5">
-          <span className="text-meta font-semibold text-slate">Pending invitations sent</span>
+          <span className="text-meta font-semibold text-slate">Pending invitations ({pendingList.length})</span>
           <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
-            {sentInvitations.map((invite) => (
+            {pendingList.map((invite) => (
               <li
                 key={invite.memberId}
-                className="flex items-center gap-2 rounded-xl border border-line bg-mist px-3 py-1.5 text-sm text-body"
+                className="flex items-center gap-2.5 rounded-xl border border-line bg-mist py-1.5 pr-3 pl-2 text-sm text-body"
               >
-                <span className="font-medium text-ink" translate="no">
-                  {`@${invite.userName}`}
-                </span>
-                <span className="text-xs text-slate">{`· ${formatRole(invite.role)} · Invited`}</span>
+                <Avatar initials={initialsFromName(invite.fullName)} tone={avatarToneForId(invite.memberId)} size="sm" />
+                <div className="flex flex-col">
+                  <span className="font-medium text-ink">
+                    {invite.fullName}{' '}
+                    <span className="text-xs font-normal text-slate" translate="no">
+                      {`@${invite.userName}`}
+                    </span>
+                  </span>
+                  <span className="text-xs text-slate">{`${formatRole(invite.role)} · Pending`}</span>
+                </div>
               </li>
             ))}
           </ul>
