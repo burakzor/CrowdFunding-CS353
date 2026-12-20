@@ -30,9 +30,12 @@ export const queryKeys = {
       ['campaigns', campaignId, 'tiers', tierNo, 'regions'] as const,
     items: (campaignId: number) => ['campaigns', campaignId, 'items'] as const,
     comments: (campaignId: number) => ['campaigns', campaignId, 'comments'] as const,
+    inviteeSearchRoot: (campaignId: number) => ['campaigns', campaignId, 'invitations', 'search'] as const,
+    inviteeSearch: (campaignId: number, q: string) => ['campaigns', campaignId, 'invitations', 'search', q] as const,
   },
   creators: {
     profile: (creatorId: number) => ['creators', creatorId] as const,
+    campaigns: (creatorId: number) => ['creators', creatorId, 'campaigns'] as const,
     record: (creatorId: number) => ['creators', creatorId, 'record'] as const,
   },
   wallet: {
@@ -75,6 +78,9 @@ export const queryKeys = {
   },
   admin: {
     reviewQueue: ['admin', 'campaigns'] as const,
+    usersRoot: ['admin', 'users'] as const,
+    users: (params?: { q?: string; status?: string | null; page?: number; size?: number }) =>
+      ['admin', 'users', params ?? {}] as const,
     deliveryReports: (status?: string | null) => ['admin', 'delivery-reports', status ?? 'ALL'] as const,
     analyticsOverview: ['admin', 'analytics', 'overview'] as const,
     analyticsCategories: (from?: string, to?: string) =>

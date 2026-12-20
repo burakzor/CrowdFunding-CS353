@@ -220,7 +220,7 @@ function DraftEditorForm({
           />
           <RewardTiersSection campaignId={campaignId} items={itemList} tiers={tierList} disabled={locked} />
           <StretchGoalsSection campaignId={campaignId} goals={goalList} disabled={locked} />
-          <TeamSection team={teamList} />
+          <TeamSection campaignId={campaignId} team={teamList} disabled={locked} />
         </div>
         <SubmitPanel
           checks={checks}

@@ -3,13 +3,18 @@ import { basicFetch } from '@/lib/http/basic-fetch';
 import {
   campaignCreatedSchema,
   goalCreatedSchema,
+  invitationCandidateListSchema,
+  invitationResponseSchema,
   itemCreatedSchema,
   itemListSchema,
   tierCreatedSchema,
   type DraftItemApiResponse,
+  type InvitationApiResponse,
+  type InvitationCandidate,
   type RewardItemFormValues,
   type RewardTierFormValues,
   type StretchGoalFormValues,
+  type TeamRoleValue,
 } from './schemas';
 
 export interface SaveCampaignPayload {
@@ -110,4 +115,27 @@ export function deleteStretchGoal(campaignId: number, goalNo: number): Promise<v
   return basicFetch<void>(`/api/campaigns/${campaignId}/goals/${goalNo}`, {
     method: 'DELETE',
   });
+}
+
+export function searchInviteeCandidates(campaignId: number, query: string): Promise<InvitationCandidate[]> {
+  return basicFetch<InvitationCandidate[]>(
+    `/api/campaigns/${campaignId}/invitations/search?q=${encodeURIComponent(query)}`,
+    {
+      schema: invitationCandidateListSchema,
+    },
+  );
+}
+
+export function inviteTeamMember(
+  campaignId: number,
+  memberId: number,
+  role: TeamRoleValue,
+): Promise<InvitationApiResponse> {
+  return basicFetch<InvitationApiResponse>(
+    `/api/campaigns/${campaignId}/invitations/${memberId}?role=${encodeURIComponent(role)}`,
+    {
+      method: 'POST',
+      schema: invitationResponseSchema,
+    },
+  );
 }

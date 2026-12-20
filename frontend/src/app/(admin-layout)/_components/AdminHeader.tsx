@@ -3,7 +3,6 @@ import Link from 'next/link';
 import LogoMark from '@/components/ui/LogoMark';
 import { routes } from '@/constants/routes';
 
-import { SAMPLE_ADMIN } from '../_lib/admin-viewer';
 import AdminNav from './AdminNav';
 import AdminSessionControls from './AdminSessionControls';
 
@@ -12,8 +11,6 @@ import AdminSessionControls from './AdminSessionControls';
  * Below the 900px `nav` breakpoint the nav, name and Log out move into `AdminMobileMenu`.
  */
 export default function AdminHeader() {
-  const fallbackLabel = `${SAMPLE_ADMIN.name} · ${SAMPLE_ADMIN.role}`;
-
   return (
     <header className="bg-ink text-surface">
       <div className="mx-auto flex h-17 max-w-page items-center gap-4 px-4 nav:px-6 xl:gap-7">
@@ -29,7 +26,7 @@ export default function AdminHeader() {
         </Link>
         <AdminNav />
         <div className="flex-1" />
-        <AdminSessionControls fallbackLabel={fallbackLabel} />
+        <AdminSessionControls />
       </div>
     </header>
   );

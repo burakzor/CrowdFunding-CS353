@@ -2,10 +2,7 @@ import type { Metadata } from 'next';
 
 import PageTitle from '@/components/ui/PageTitle';
 
-import CategoriesPanel from './_components/CategoriesPanel';
-import CreateAdminForm from './_components/CreateAdminForm';
-import UsersPanel from './_components/UsersPanel';
-import { SAMPLE_USERS } from './_lib/sample-data';
+import AdminUsersWorkspace from './_components/AdminUsersWorkspace';
 
 export const metadata: Metadata = {
   title: 'Users & categories',
@@ -18,11 +15,7 @@ export default function UsersAndCategoriesPage() {
         title="Users & categories"
         description="Manage account status, create administrator accounts and maintain the category tree."
       />
-      <UsersPanel users={SAMPLE_USERS} />
-      <div className="flex flex-wrap items-start gap-6">
-        <CreateAdminForm />
-        <CategoriesPanel />
-      </div>
+      <AdminUsersWorkspace />
     </main>
   );
 }
