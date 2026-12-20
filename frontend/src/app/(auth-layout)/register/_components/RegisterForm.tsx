@@ -51,7 +51,11 @@ export default function RegisterForm() {
     });
 
     if (!parsed.success) {
-      setFieldErrors(collectFieldErrors(parsed.error.issues));
+      const nextErrors = collectFieldErrors(parsed.error.issues);
+      if (confirmPassword.length > 0 && password !== confirmPassword && !nextErrors.confirmPassword) {
+        nextErrors.confirmPassword = 'Passwords do not match';
+      }
+      setFieldErrors(nextErrors);
       return;
     }
 

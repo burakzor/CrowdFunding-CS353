@@ -30,9 +30,30 @@ interface RewardTiersSectionProps {
   disabled?: boolean;
 }
 
+interface ShippingRowDraft {
+  id: number;
+  regionId: string;
+  cost: string;
+  estimatedDeliveryDate: string;
+}
+
+interface TierItemRowDraft {
+  id: number;
+  itemId: string;
+  quantity: string;
+}
+
 function defaultDeliveryDate(): string {
   const date = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000);
   return date.toISOString().slice(0, 10);
+}
+
+function createInitialShippingRow(id = 1, regionId = ''): ShippingRowDraft {
+  return { id, regionId, cost: '10', estimatedDeliveryDate: defaultDeliveryDate() };
+}
+
+function createInitialTierItemRow(id = 1, itemId = ''): TierItemRowDraft {
+  return { id, itemId, quantity: '1' };
 }
 
 /** Step 2: create/delete reward items (physical or digital) and compose reward tiers. */
@@ -45,6 +66,9 @@ export default function RewardTiersSection({ campaignId, items, tiers, disabled 
   const addTier = useAddCampaignTier(campaignId ?? 0);
   const deleteTier = useDeleteCampaignTier(campaignId ?? 0);
 
+  // List action error (e.g. 409 when removing an item still referenced by a tier)
+  const [actionError, setActionError] = useState<string | null>(null);
+
   // Item form state
   const [itemOpen, setItemOpen] = useState(false);
   const [itemKind, setItemKind] = useState<'DIGITAL' | 'PHYSICAL'>('DIGITAL');
@@ -52,9 +76,8 @@ export default function RewardTiersSection({ campaignId, items, tiers, disabled 
   const [itemDesc, setItemDesc] = useState('');
   const [itemLink, setItemLink] = useState('');
   const [itemWeight, setItemWeight] = useState('0.5');
-  const [shipRegionId, setShipRegionId] = useState('');
-  const [shipCost, setShipCost] = useState('10');
-  const [shipDate, setShipDate] = useState(defaultDeliveryDate);
+  const [shippingRows, setShippingRows] = useState<ShippingRowDraft[]>(() => [createInitialShippingRow()]);
+  const [nextShippingRowId, setNextShippingRowId] = useState(2);
   const [itemError, setItemError] = useState<string | null>(null);
 
   // Tier form state
@@ -63,8 +86,8 @@ export default function RewardTiersSection({ campaignId, items, tiers, disabled 
   const [tierDesc, setTierDesc] = useState('');
   const [tierMinAmount, setTierMinAmount] = useState('25');
   const [tierLimit, setTierLimit] = useState('');
-  const [tierItemId, setTierItemId] = useState('');
-  const [tierItemQty, setTierItemQty] = useState('1');
+  const [tierItemRows, setTierItemRows] = useState<TierItemRowDraft[]>(() => [createInitialTierItemRow()]);
+  const [nextTierItemRowId, setNextTierItemRowId] = useState(2);
   const [tierError, setTierError] = useState<string | null>(null);
 
   if (!campaignId) {
@@ -78,29 +101,135 @@ export default function RewardTiersSection({ campaignId, items, tiers, disabled 
     );
   }
 
+  function resolveShippingRegionId(row: ShippingRowDraft): number {
+    return Number(row.regionId || regionList[0]?.regionId || 0);
+  }
+
+  function resolveTierItemId(row: TierItemRowDraft): number {
+    return Number(row.itemId || items[0]?.itemId || 0);
+  }
+
+  function handleAddShippingRow() {
+    const usedIds = new Set(shippingRows.map(resolveShippingRegionId));
+    const nextRegion = regionList.find((region) => !usedIds.has(region.regionId));
+    setShippingRows((prev) => [
+      ...prev,
+      createInitialShippingRow(nextShippingRowId, nextRegion ? String(nextRegion.regionId) : ''),
+    ]);
+    setNextShippingRowId((id) => id + 1);
+    setItemError(null);
+  }
+
+  function handleUpdateShippingRow(id: number, patch: Partial<Omit<ShippingRowDraft, 'id'>>) {
+    setShippingRows((prev) => prev.map((row) => (row.id === id ? { ...row, ...patch } : row)));
+    setItemError(null);
+  }
+
+  function handleRemoveShippingRow(id: number) {
+    setShippingRows((prev) => (prev.length > 1 ? prev.filter((row) => row.id !== id) : prev));
+    setItemError(null);
+  }
+
+  function handleAddTierItemRow() {
+    const usedIds = new Set(tierItemRows.map(resolveTierItemId));
+    const nextItem = items.find((item) => !usedIds.has(item.itemId));
+    setTierItemRows((prev) => [
+      ...prev,
+      createInitialTierItemRow(nextTierItemRowId, nextItem ? String(nextItem.itemId) : ''),
+    ]);
+    setNextTierItemRowId((id) => id + 1);
+    setTierError(null);
+  }
+
+  function handleUpdateTierItemRow(id: number, patch: Partial<Omit<TierItemRowDraft, 'id'>>) {
+    setTierItemRows((prev) => prev.map((row) => (row.id === id ? { ...row, ...patch } : row)));
+    setTierError(null);
+  }
+
+  function handleRemoveTierItemRow(id: number) {
+    setTierItemRows((prev) => (prev.length > 1 ? prev.filter((row) => row.id !== id) : prev));
+    setTierError(null);
+  }
+
+  function handleDeleteItem(itemId: number) {
+    setActionError(null);
+    deleteItem.mutate(itemId, {
+      onError: (error) => {
+        setActionError(
+          AppError.is(error)
+            ? error.userMessage ?? 'Could not remove reward item.'
+            : 'Could not remove reward item.',
+        );
+      },
+    });
+  }
+
+  function handleDeleteTier(tierNo: number) {
+    setActionError(null);
+    deleteTier.mutate(tierNo, {
+      onError: (error) => {
+        setActionError(
+          AppError.is(error)
+            ? error.userMessage ?? 'Could not delete reward tier.'
+            : 'Could not delete reward tier.',
+        );
+      },
+    });
+  }
+
   function handleCreateItem(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setItemError(null);
+    setActionError(null);
 
-    const activeRegionId = Number(shipRegionId || regionList[0]?.regionId || 0);
-    const parsed = rewardItemFormSchema.safeParse(
-      itemKind === 'PHYSICAL'
-        ? {
-            kind: 'PHYSICAL',
-            name: itemName,
-            description: itemDesc,
-            weight: Number(itemWeight),
-            shipping: activeRegionId
-              ? [{ regionId: activeRegionId, cost: Number(shipCost), estimatedDeliveryDate: shipDate }]
-              : [],
-          }
-        : {
-            kind: 'DIGITAL',
-            name: itemName,
-            description: itemDesc,
-            link: itemLink,
-          },
-    );
+    if (itemKind === 'PHYSICAL') {
+      const resolvedShipping = shippingRows.map((row) => ({
+        regionId: resolveShippingRegionId(row),
+        cost: Number(row.cost),
+        estimatedDeliveryDate: row.estimatedDeliveryDate,
+      }));
+      const uniqueRegions = new Set(resolvedShipping.map((entry) => entry.regionId));
+      if (uniqueRegions.size !== resolvedShipping.length) {
+        setItemError('Choose a different shipping region for each row.');
+        return;
+      }
+
+      const parsed = rewardItemFormSchema.safeParse({
+        kind: 'PHYSICAL',
+        name: itemName,
+        description: itemDesc,
+        weight: Number(itemWeight),
+        shipping: resolvedShipping.filter((entry) => entry.regionId > 0),
+      });
+
+      if (!parsed.success) {
+        const errs = collectFieldErrors(parsed.error.issues);
+        setItemError(Object.values(errs)[0] ?? 'Check item fields');
+        return;
+      }
+
+      addItem.mutate(parsed.data, {
+        onSuccess: () => {
+          setItemName('');
+          setItemDesc('');
+          setItemLink('');
+          setShippingRows([createInitialShippingRow(nextShippingRowId)]);
+          setNextShippingRowId((id) => id + 1);
+          setItemOpen(false);
+        },
+        onError: (error) => {
+          setItemError(AppError.is(error) ? error.userMessage ?? 'Could not add item.' : 'Could not add item.');
+        },
+      });
+      return;
+    }
+
+    const parsed = rewardItemFormSchema.safeParse({
+      kind: 'DIGITAL',
+      name: itemName,
+      description: itemDesc,
+      link: itemLink,
+    });
 
     if (!parsed.success) {
       const errs = collectFieldErrors(parsed.error.issues);
@@ -124,14 +253,27 @@ export default function RewardTiersSection({ campaignId, items, tiers, disabled 
   function handleCreateTier(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setTierError(null);
+    setActionError(null);
 
-    const chosenItemId = Number(tierItemId || items[0]?.itemId || 0);
+    const resolvedItems = tierItemRows
+      .map((row) => ({
+        itemId: resolveTierItemId(row),
+        quantity: Number(row.quantity),
+      }))
+      .filter((entry) => entry.itemId > 0);
+
+    const uniqueItems = new Set(resolvedItems.map((entry) => entry.itemId));
+    if (uniqueItems.size !== resolvedItems.length) {
+      setTierError('Select each reward item only once per tier (increase quantity instead).');
+      return;
+    }
+
     const parsed = rewardTierFormSchema.safeParse({
       title: tierTitle,
       description: tierDesc,
       minAmount: Number(tierMinAmount),
       quantityLimit: tierLimit.trim() ? Number(tierLimit) : null,
-      items: chosenItemId ? [{ itemId: chosenItemId, quantity: Number(tierItemQty) }] : [],
+      items: resolvedItems,
     });
 
     if (!parsed.success) {
@@ -145,13 +287,20 @@ export default function RewardTiersSection({ campaignId, items, tiers, disabled 
         setTierTitle('');
         setTierDesc('');
         setTierLimit('');
+        setTierItemRows([createInitialTierItemRow(nextTierItemRowId)]);
+        setNextTierItemRowId((id) => id + 1);
         setTierOpen(false);
       },
       onError: (error) => {
-        setTierError(AppError.is(error) ? error.userMessage ?? 'Could not add reward tier.' : 'Could not add reward tier.');
+        setTierError(
+          AppError.is(error) ? error.userMessage ?? 'Could not add reward tier.' : 'Could not add reward tier.',
+        );
       },
     });
   }
+
+  const canAddMoreRegions = regionList.length > shippingRows.length;
+  const canAddMoreTierItems = items.length > tierItemRows.length;
 
   return (
     <Card as="section" className="flex flex-col gap-5">
@@ -159,20 +308,36 @@ export default function RewardTiersSection({ campaignId, items, tiers, disabled 
         <SectionHeading step={2} title="Reward items & tiers" />
         {!disabled ? (
           <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" size="sm" onClick={() => setItemOpen((open) => !open)}>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setActionError(null);
+                setItemOpen((open) => !open);
+              }}
+            >
               {itemOpen ? 'Cancel item' : 'Add reward item'}
             </Button>
             <Button
               variant="secondary"
               size="sm"
               disabled={items.length === 0}
-              onClick={() => setTierOpen((open) => !open)}
+              onClick={() => {
+                setActionError(null);
+                setTierOpen((open) => !open);
+              }}
             >
               {tierOpen ? 'Cancel tier' : 'Add reward tier'}
             </Button>
           </div>
         ) : null}
       </div>
+
+      {!disabled && actionError ? (
+        <p role="alert" className="m-0 rounded-field bg-danger-tint px-3.5 py-2 text-sm font-medium text-danger">
+          {actionError}
+        </p>
+      ) : null}
 
       {/* Reward items list */}
       <div className="flex flex-col gap-2.5">
@@ -200,8 +365,9 @@ export default function RewardTiersSection({ campaignId, items, tiers, disabled 
                   {!disabled ? (
                     <button
                       type="button"
-                      onClick={() => deleteItem.mutate(item.itemId)}
-                      className="cursor-pointer border-0 bg-transparent text-meta font-semibold text-danger hover:underline"
+                      disabled={deleteItem.isPending}
+                      onClick={() => handleDeleteItem(item.itemId)}
+                      className="cursor-pointer border-0 bg-transparent text-meta font-semibold text-danger hover:underline disabled:opacity-50"
                     >
                       Remove
                     </button>
@@ -244,30 +410,76 @@ export default function RewardTiersSection({ campaignId, items, tiers, disabled 
               />
             </FormField>
           ) : (
-            <div className="grid gap-3 sm:grid-cols-4">
-              <FormField id="item-weight" label="Weight (kg)">
+            <div className="flex flex-col gap-3">
+              <FormField id="item-weight" label="Weight (kg)" className="sm:max-w-45">
                 <Input id="item-weight" type="number" step="0.01" min="0.01" value={itemWeight} onChange={(e) => setItemWeight(e.target.value)} />
               </FormField>
-              <FormField id="item-region" label="Shipping region">
-                <Select
-                  id="item-region"
-                  value={shipRegionId || String(regionList[0]?.regionId ?? '')}
-                  onChange={(e) => setShipRegionId(e.target.value)}
-                  className="w-full"
-                >
-                  {regionList.map((region) => (
-                    <option key={region.regionId} value={region.regionId}>
-                      {region.name}
-                    </option>
-                  ))}
-                </Select>
-              </FormField>
-              <FormField id="item-cost" label="Shipping cost ($)">
-                <Input id="item-cost" type="number" step="0.01" min="0" value={shipCost} onChange={(e) => setShipCost(e.target.value)} />
-              </FormField>
-              <FormField id="item-eta" label="Est. delivery">
-                <Input id="item-eta" type="date" value={shipDate} onChange={(e) => setShipDate(e.target.value)} />
-              </FormField>
+              <div className="flex flex-col gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-sm font-semibold text-ink">Shipping regions</span>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={!canAddMoreRegions}
+                    onClick={handleAddShippingRow}
+                  >
+                    + Add shipping region
+                  </Button>
+                </div>
+                {shippingRows.map((row, index) => (
+                  <div
+                    key={row.id}
+                    className="grid items-end gap-2.5 rounded-field border border-line bg-surface p-3 sm:grid-cols-12"
+                  >
+                    <FormField
+                      id={`item-region-${row.id}`}
+                      label={index === 0 ? 'Shipping region' : 'Region'}
+                      className="sm:col-span-4"
+                    >
+                      <Select
+                        id={`item-region-${row.id}`}
+                        value={row.regionId || String(regionList[0]?.regionId ?? '')}
+                        onChange={(e) => handleUpdateShippingRow(row.id, { regionId: e.target.value })}
+                        className="w-full"
+                      >
+                        {regionList.map((region) => (
+                          <option key={region.regionId} value={region.regionId}>
+                            {region.name}
+                          </option>
+                        ))}
+                      </Select>
+                    </FormField>
+                    <FormField id={`item-cost-${row.id}`} label="Shipping cost ($)" className="sm:col-span-3">
+                      <Input
+                        id={`item-cost-${row.id}`}
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        value={row.cost}
+                        onChange={(e) => handleUpdateShippingRow(row.id, { cost: e.target.value })}
+                      />
+                    </FormField>
+                    <FormField id={`item-eta-${row.id}`} label="Est. delivery" className="sm:col-span-4">
+                      <Input
+                        id={`item-eta-${row.id}`}
+                        type="date"
+                        value={row.estimatedDeliveryDate}
+                        onChange={(e) => handleUpdateShippingRow(row.id, { estimatedDeliveryDate: e.target.value })}
+                      />
+                    </FormField>
+                    {shippingRows.length > 1 ? (
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveShippingRow(row.id)}
+                        className="h-11 cursor-pointer border-0 bg-transparent px-1 text-meta font-semibold text-danger hover:underline sm:col-span-1"
+                      >
+                        Remove
+                      </button>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
             </div>
           )}
           <div className="flex justify-end">
@@ -293,24 +505,62 @@ export default function RewardTiersSection({ campaignId, items, tiers, disabled 
               <Input id="tier-limit" type="number" min="1" value={tierLimit} onChange={(e) => setTierLimit(e.target.value)} placeholder="Unlimited" />
             </FormField>
           </div>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <FormField id="tier-item" label="Included item" className="sm:col-span-2">
-              <Select
-                id="tier-item"
-                value={tierItemId || String(items[0]?.itemId ?? '')}
-                onChange={(e) => setTierItemId(e.target.value)}
-                className="w-full"
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-sm font-semibold text-ink">Included items</span>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={!canAddMoreTierItems}
+                onClick={handleAddTierItemRow}
               >
-                {items.map((item) => (
-                  <option key={item.itemId} value={item.itemId}>
-                    {item.name}
-                  </option>
-                ))}
-              </Select>
-            </FormField>
-            <FormField id="tier-qty" label="Quantity">
-              <Input id="tier-qty" type="number" min="1" value={tierItemQty} onChange={(e) => setTierItemQty(e.target.value)} />
-            </FormField>
+                + Add another item
+              </Button>
+            </div>
+            {tierItemRows.map((row, index) => (
+              <div
+                key={row.id}
+                className="grid items-end gap-2.5 rounded-field border border-line bg-surface p-3 sm:grid-cols-12"
+              >
+                <FormField
+                  id={`tier-item-${row.id}`}
+                  label={index === 0 ? 'Included item' : 'Item'}
+                  className="sm:col-span-8"
+                >
+                  <Select
+                    id={`tier-item-${row.id}`}
+                    value={row.itemId || String(items[0]?.itemId ?? '')}
+                    onChange={(e) => handleUpdateTierItemRow(row.id, { itemId: e.target.value })}
+                    className="w-full"
+                  >
+                    {items.map((item) => (
+                      <option key={item.itemId} value={item.itemId}>
+                        {item.name}
+                      </option>
+                    ))}
+                  </Select>
+                </FormField>
+                <FormField id={`tier-qty-${row.id}`} label="Quantity" className="sm:col-span-3">
+                  <Input
+                    id={`tier-qty-${row.id}`}
+                    type="number"
+                    min="1"
+                    value={row.quantity}
+                    onChange={(e) => handleUpdateTierItemRow(row.id, { quantity: e.target.value })}
+                  />
+                </FormField>
+                {tierItemRows.length > 1 ? (
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveTierItemRow(row.id)}
+                    className="h-11 cursor-pointer border-0 bg-transparent px-1 text-meta font-semibold text-danger hover:underline sm:col-span-1"
+                  >
+                    Remove
+                  </button>
+                ) : null}
+              </div>
+            ))}
           </div>
           <FormField id="tier-desc" label="Description (optional)">
             <Input id="tier-desc" value={tierDesc} onChange={(e) => setTierDesc(e.target.value)} placeholder="Short summary of this reward" />
@@ -345,8 +595,9 @@ export default function RewardTiersSection({ campaignId, items, tiers, disabled 
                   {!disabled ? (
                     <button
                       type="button"
-                      onClick={() => deleteTier.mutate(tier.tierNo)}
-                      className="cursor-pointer border-0 bg-transparent text-meta font-semibold text-danger hover:underline"
+                      disabled={deleteTier.isPending}
+                      onClick={() => handleDeleteTier(tier.tierNo)}
+                      className="cursor-pointer border-0 bg-transparent text-meta font-semibold text-danger hover:underline disabled:opacity-50"
                     >
                       Delete tier
                     </button>
