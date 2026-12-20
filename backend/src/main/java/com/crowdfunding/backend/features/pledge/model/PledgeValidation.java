@@ -4,6 +4,7 @@ package com.crowdfunding.backend.features.pledge.model;
 public record PledgeValidation(
         boolean campaignIsLive,
         boolean tierShipsToRegion,
+        boolean hasAddressIfPhysical,
         boolean amountCoversMinPlusShipping,
         boolean tierNotSoldOut,
         boolean notOwnerOrTeam,

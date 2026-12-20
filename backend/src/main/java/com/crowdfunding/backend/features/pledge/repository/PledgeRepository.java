@@ -28,6 +28,7 @@ public class PledgeRepository {
     private static final RowMapper<PledgeValidation> VALIDATION_MAPPER = (rs, rowNum) -> new PledgeValidation(
             rs.getBoolean("campaign_is_live"),
             rs.getBoolean("tier_ships_to_region"),
+            rs.getBoolean("has_address_if_physical"),
             rs.getBoolean("amount_covers_min_plus_shipping"),
             rs.getBoolean("tier_not_sold_out"),
             rs.getBoolean("not_owner_or_team"),
@@ -124,6 +125,8 @@ public class PledgeRepository {
     /*
      * S3. The join with ShippingRegion is an addition: a tier with only digital
      * items would otherwise pass with a region that does not exist.
+     * has_address_if_physical is an addition too: the shipment copies the backer's address.
+     * chk_backer_address makes one column enough to check.
      * No row: the campaign, tier or region does not exist.
      */
     public Optional<PledgeValidation> validate(int backerId, int campaignId, int tierNo, int regionId,
@@ -139,6 +142,13 @@ public class PledgeRepository {
                                                   WHERE s.item_id = inc.item_id
                                                     AND s.region_id = :regionId))
                         AS tier_ships_to_region,
+                    (NOT EXISTS (SELECT 1
+                                 FROM Includes inc
+                                 INNER JOIN PhysicalItem pi ON pi.item_id = inc.item_id
+                                 WHERE inc.campaign_id = :campaignId AND inc.tier_no = :tierNo)
+                        OR EXISTS (SELECT 1 FROM Backer b
+                                   WHERE b.user_id = :backerId AND b.street IS NOT NULL))
+                        AS has_address_if_physical,
                     :amount >= t.min_amount
                         + COALESCE((SELECT SUM(s.cost * inc.quantity)
                                     FROM Includes inc

@@ -157,7 +157,10 @@ class PledgeConcurrencyTests {
                 """, Map.of("name", name), Integer.class);
         Map<String, Integer> id = Map.of("id", userId);
         jdbc.update("INSERT INTO Member (user_id) VALUES (:id)", id);
-        jdbc.update("INSERT INTO Backer (user_id) VALUES (:id)", id);
+        jdbc.update("""
+                INSERT INTO Backer (user_id, street, city, postal_code, country)
+                VALUES (:id, 'Ataturk Cd. 1', 'Ankara', '06800', 'Turkey')
+                """, id);
         jdbc.update("INSERT INTO Wallet (member_id, balance) VALUES (:id, 200.00)", id);
         return userId;
     }

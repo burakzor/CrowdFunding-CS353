@@ -64,7 +64,10 @@ class PledgeFlowTests {
                 """, Map.of(), Integer.class);
         Map<String, Integer> id = Map.of("id", newBacker);
         jdbc.update("INSERT INTO Member (user_id) VALUES (:id)", id);
-        jdbc.update("INSERT INTO Backer (user_id) VALUES (:id)", id);
+        jdbc.update("""
+                INSERT INTO Backer (user_id, street, city, postal_code, country)
+                VALUES (:id, 'Ataturk Cd. 1', 'Ankara', '06800', 'Turkey')
+                """, id);
         jdbc.update("INSERT INTO Wallet (member_id, balance) VALUES (:id, 100.00)", id);
     }
 
@@ -101,6 +104,21 @@ class PledgeFlowTests {
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.code").value("AMOUNT_TOO_LOW"));
         assertWallet(newBacker, "100.00", "0.00");
+    }
+
+    @Test
+    void refusesPhysicalRewardWithoutAnAddress() throws Exception {
+        jdbc.update("""
+                UPDATE Backer SET street = NULL, city = NULL, postal_code = NULL, country = NULL
+                WHERE user_id = :id
+                """, Map.of("id", newBacker));
+        confirm("{\"campaignId\": 1, \"tierNo\": 1, \"regionId\": 1, \"amount\": 60}")
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.code").value("SHIPPING_ADDRESS_REQUIRED"));
+        assertWallet(newBacker, "100.00", "0.00");
+        // The digital tier needs no address.
+        confirm("{\"campaignId\": 1, \"tierNo\": 2, \"regionId\": 1, \"amount\": 10}")
+                .andExpect(status().isCreated());
     }
 
     @Test
