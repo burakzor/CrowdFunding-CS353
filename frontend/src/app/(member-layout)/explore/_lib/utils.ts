@@ -1,39 +1,42 @@
-import { percentOf } from '@/lib/format';
-import type { CampaignSummary } from '@/lib/sample-data/types';
+import type { ExploreCampaignsParams } from '@/lib/campaigns/schemas';
+import type { FlatCategory } from '@/lib/catalog/schemas';
 
-import { PROGRESS_OPTIONS } from './constants';
+import { EXPLORE_PAGE_SIZE, PROGRESS_OPTIONS, SORT_TO_API } from './constants';
 import type { ActiveFilter, ExploreFilters, ProgressFilter, SortKey } from './types';
 
-const MATCHES_PROGRESS: Record<ProgressFilter, (pct: number) => boolean> = {
-  any: () => true,
-  lt50: (pct) => pct < 50,
-  mid: (pct) => pct >= 50 && pct < 100,
-  funded: (pct) => pct >= 100,
-};
-
-const COMPARE: Record<SortKey, (a: CampaignSummary, b: CampaignSummary) => number> = {
-  newest: (a, b) => a.ageDays - b.ageDays,
-  ending: (a, b) => a.daysLeft - b.daysLeft,
-  funded: (a, b) => b.pledged - a.pledged,
-};
-
-export function filterCampaigns(campaigns: CampaignSummary[], filters: ExploreFilters) {
-  return campaigns.filter(
-    (campaign) =>
-      (filters.category === 'All' || campaign.category === filters.category) &&
-      MATCHES_PROGRESS[filters.progress](percentOf(campaign.pledged, campaign.goal)) &&
-      (filters.days === 0 || campaign.daysLeft <= filters.days),
-  );
+function progressBounds(progress: ProgressFilter): { minProgress?: number; maxProgress?: number } {
+  if (progress === 'lt50') return { maxProgress: 49 };
+  if (progress === 'mid') return { minProgress: 50, maxProgress: 99 };
+  if (progress === 'funded') return { minProgress: 100 };
+  return {};
 }
 
-export function sortCampaigns(campaigns: CampaignSummary[], sort: SortKey) {
-  return [...campaigns].sort(COMPARE[sort]);
+export function toExploreQueryParams(
+  filters: ExploreFilters,
+  sort: SortKey,
+  search: string,
+  page: number,
+): ExploreCampaignsParams {
+  const { minProgress, maxProgress } = progressBounds(filters.progress);
+  return {
+    q: search.trim() || undefined,
+    categoryId: filters.category ?? undefined,
+    minProgress,
+    maxProgress,
+    daysLeft: filters.days === 0 ? undefined : filters.days,
+    sort: SORT_TO_API[sort],
+    page,
+    size: EXPLORE_PAGE_SIZE,
+  };
 }
 
 /** Non-default filters, in panel order, labelled for the removable chips. */
-export function getActiveFilters(filters: ExploreFilters): ActiveFilter[] {
+export function getActiveFilters(filters: ExploreFilters, categories: FlatCategory[]): ActiveFilter[] {
   const active: ActiveFilter[] = [];
-  if (filters.category !== 'All') active.push({ key: 'category', label: filters.category });
+  if (filters.category !== null) {
+    const match = categories.find((cat) => cat.categoryId === filters.category);
+    active.push({ key: 'category', label: match ? match.name : `Category #${filters.category}` });
+  }
   if (filters.progress !== 'any') {
     const option = PROGRESS_OPTIONS.find((o) => o.value === filters.progress);
     active.push({ key: 'progress', label: option ? option.label : filters.progress });

@@ -12,11 +12,25 @@ import type { SubmitCheck } from '../_lib/types';
 interface SubmitPanelProps {
   checks: SubmitCheck[];
   submitted: boolean;
+  isSaving: boolean;
+  isSubmitting: boolean;
+  statusMessage?: string | null;
+  errorMessage?: string | null;
+  onSaveDraft: () => void;
   onSubmit: () => void;
 }
 
-/** Sticky "Ready to submit?" checklist with Submit for review / Save draft. */
-export default function SubmitPanel({ checks, submitted, onSubmit }: SubmitPanelProps) {
+/** Sticky "Ready to submit?" checklist with Save draft and Submit for review actions. */
+export default function SubmitPanel({
+  checks,
+  submitted,
+  isSaving,
+  isSubmitting,
+  statusMessage,
+  errorMessage,
+  onSaveDraft,
+  onSubmit,
+}: SubmitPanelProps) {
   const ready = checks.every((check) => check.ok);
 
   return (
@@ -44,18 +58,32 @@ export default function SubmitPanel({ checks, submitted, onSubmit }: SubmitPanel
             </li>
           ))}
         </ul>
+        {errorMessage ? (
+          <p role="alert" className="m-0 rounded-field bg-danger-tint px-3 py-2 text-sm font-medium text-danger">
+            {errorMessage}
+          </p>
+        ) : null}
+        {statusMessage ? (
+          <p role="status" className="m-0 rounded-field bg-primary-wash px-3 py-2 text-sm font-medium text-primary">
+            {statusMessage}
+          </p>
+        ) : null}
         <Button
           variant={submitted ? 'tint' : 'primary'}
           size="lg"
-          disabled={!ready && !submitted}
+          disabled={(!ready && !submitted) || isSubmitting}
           aria-disabled={submitted || undefined}
           onClick={() => {
             if (ready && !submitted) onSubmit();
           }}
         >
-          {submitted ? 'Submitted for review' : 'Submit for review'}
+          {submitted ? 'Submitted for review' : isSubmitting ? 'Submitting…' : 'Submit for review'}
         </Button>
-        <Button variant="secondary">Save draft</Button>
+        {!submitted ? (
+          <Button variant="secondary" disabled={isSaving} onClick={onSaveDraft}>
+            {isSaving ? 'Saving draft…' : 'Save draft'}
+          </Button>
+        ) : null}
         <Link href={routes.myCampaigns} className="text-center text-sm font-semibold no-underline">
           Go to my campaigns
         </Link>

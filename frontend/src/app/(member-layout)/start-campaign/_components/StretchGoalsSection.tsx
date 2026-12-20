@@ -5,69 +5,124 @@ import { useState } from 'react';
 import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
 import Input from '@/components/ui/Input';
+import type { StretchGoalApiResponse } from '@/lib/campaigns/detail-api';
 import { cn } from '@/lib/cn';
 import { formatCurrency } from '@/lib/format';
+import { AppError } from '@/lib/http/app-error';
 
-import type { DraftStretchGoal } from '../_lib/types';
-import { sortByTarget } from '../_lib/utils';
-
+import { useAddStretchGoal, useDeleteStretchGoal } from '../_lib/hooks/useCampaignDraft';
+import { stretchGoalFormSchema } from '../_lib/schemas';
 import FormField from './FormField';
 import SectionHeading from './SectionHeading';
 
 interface StretchGoalsSectionProps {
-  goals: DraftStretchGoal[];
-  onAdd: (goal: DraftStretchGoal) => void;
+  campaignId: number | null;
+  goals: StretchGoalApiResponse[];
+  disabled?: boolean;
 }
 
-const INITIAL_TARGET = '50000';
+/** Step 3: live stretch goals CRUD against `/api/campaigns/{id}/goals`. */
+export default function StretchGoalsSection({ campaignId, goals, disabled }: StretchGoalsSectionProps) {
+  const addGoal = useAddStretchGoal(campaignId ?? 0);
+  const deleteGoal = useDeleteStretchGoal(campaignId ?? 0);
 
-/** Step 3: stretch goals sorted by target, plus an inline "Add goal" row with duplicate-target check. */
-export default function StretchGoalsSection({ goals, onAdd }: StretchGoalsSectionProps) {
-  const [target, setTarget] = useState(INITIAL_TARGET);
+  const [target, setTarget] = useState('');
   const [reward, setReward] = useState('');
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  if (!campaignId) {
+    return (
+      <Card as="section" className="flex flex-col gap-3">
+        <SectionHeading step={3} title="Stretch goals" />
+        <p className="m-0 rounded-field bg-mist px-4 py-3 text-sm text-slate">
+          Save your campaign draft in Step 1 to add optional stretch goals.
+        </p>
+      </Card>
+    );
+  }
+
   const targetAmount = Number.parseFloat(target);
-  const duplicate = goals.some((goal) => goal.target === targetAmount);
+  const duplicate = Number.isFinite(targetAmount) && goals.some((goal) => goal.targetAmount === targetAmount);
 
   function handleAdd() {
-    const text = reward.trim();
-    if (!targetAmount || duplicate || !text) return;
-    onAdd({ target: targetAmount, reward: text });
-    setReward('');
+    setErrorMsg(null);
+    if (duplicate) {
+      setErrorMsg('Each stretch goal needs a different target amount.');
+      return;
+    }
+    const parsed = stretchGoalFormSchema.safeParse({
+      targetAmount,
+      description: reward,
+    });
+    if (!parsed.success) {
+      setErrorMsg(parsed.error.issues[0]?.message ?? 'Enter a valid target and reward description.');
+      return;
+    }
+
+    addGoal.mutate(parsed.data, {
+      onSuccess: () => {
+        setTarget('');
+        setReward('');
+      },
+      onError: (error) => {
+        setErrorMsg(AppError.is(error) ? error.userMessage ?? 'Could not add stretch goal.' : 'Could not add stretch goal.');
+      },
+    });
   }
+
+  const sorted = [...goals].sort((a, b) => a.targetAmount - b.targetAmount);
 
   return (
     <Card as="section" className="flex flex-col gap-4">
       <SectionHeading step={3} title="Stretch goals" />
-      <ul className="m-0 flex list-none flex-col gap-2 p-0">
-        {sortByTarget(goals).map((goal) => (
-          <li key={goal.target} className="flex items-center gap-3.5 rounded-xl border border-line px-3.5 py-3">
-            <strong className="min-w-22.5 font-display" translate="no">
-              {formatCurrency(goal.target)}
-            </strong>
-            <span className="text-sm text-body">{goal.reward}</span>
-          </li>
-        ))}
-      </ul>
-      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-end">
-        <FormField id="sgt" label="Target amount" className="sm:w-45 sm:flex-none">
-          <Input id="sgt" type="number" value={target} onChange={(event) => setTarget(event.target.value)} />
-        </FormField>
-        <FormField id="sgd" label="What backers get" className="flex-1">
-          <Input
-            id="sgd"
-            value={reward}
-            onChange={(event) => setReward(event.target.value)}
-            placeholder="e.g. A second yarn colour in every kit"
-          />
-        </FormField>
-        <Button variant="secondary" onClick={handleAdd} className="flex-none">
-          Add goal
-        </Button>
-      </div>
-      <span aria-live="polite" className={cn('text-meta', duplicate ? 'text-danger' : 'text-slate')}>
-        {duplicate
-          ? 'Each stretch goal needs a different target amount.'
-          : 'Goals unlock automatically when pledges pass their target.'}
+      {sorted.length > 0 ? (
+        <ul className="m-0 flex list-none flex-col gap-2 p-0">
+          {sorted.map((goal) => (
+            <li key={goal.goalNo} className="flex items-center justify-between gap-3.5 rounded-xl border border-line px-3.5 py-3">
+              <div className="flex items-center gap-3.5">
+                <strong className="min-w-22.5 font-display" translate="no">
+                  {formatCurrency(goal.targetAmount)}
+                </strong>
+                <span className="text-sm text-body">{goal.description}</span>
+              </div>
+              {!disabled ? (
+                <button
+                  type="button"
+                  onClick={() => deleteGoal.mutate(goal.goalNo)}
+                  className="cursor-pointer border-0 bg-transparent text-meta font-semibold text-danger hover:underline"
+                >
+                  Remove
+                </button>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="m-0 text-sm text-slate">No stretch goals yet. Stretch goals are optional.</p>
+      )}
+      {!disabled ? (
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-end">
+          <FormField id="sgt" label="Target amount ($)" className="sm:w-45 sm:flex-none">
+            <Input id="sgt" type="number" min="1" value={target} onChange={(event) => setTarget(event.target.value)} placeholder="15000" />
+          </FormField>
+          <FormField id="sgd" label="What backers get" className="flex-1">
+            <Input
+              id="sgd"
+              value={reward}
+              onChange={(event) => setReward(event.target.value)}
+              placeholder="e.g. A second colourway in every kit"
+            />
+          </FormField>
+          <Button variant="secondary" disabled={addGoal.isPending} onClick={handleAdd} className="flex-none">
+            {addGoal.isPending ? 'Adding…' : 'Add goal'}
+          </Button>
+        </div>
+      ) : null}
+      <span aria-live="polite" className={cn('text-meta', errorMsg || duplicate ? 'text-danger' : 'text-slate')}>
+        {errorMsg ??
+          (duplicate
+            ? 'Each stretch goal needs a different target amount.'
+            : 'Goals unlock automatically when pledges pass their target.')}
       </span>
     </Card>
   );

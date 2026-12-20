@@ -5,7 +5,7 @@ import PageTitle from '@/components/ui/PageTitle';
 import CategoriesPanel from './_components/CategoriesPanel';
 import CreateAdminForm from './_components/CreateAdminForm';
 import UsersPanel from './_components/UsersPanel';
-import { SAMPLE_CATEGORIES, SAMPLE_USERS } from './_lib/sample-data';
+import { SAMPLE_USERS } from './_lib/sample-data';
 
 export const metadata: Metadata = {
   title: 'Users & categories',
@@ -21,7 +21,7 @@ export default function UsersAndCategoriesPage() {
       <UsersPanel users={SAMPLE_USERS} />
       <div className="flex flex-wrap items-start gap-6">
         <CreateAdminForm />
-        <CategoriesPanel categories={SAMPLE_CATEGORIES} />
+        <CategoriesPanel />
       </div>
     </main>
   );

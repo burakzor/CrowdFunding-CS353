@@ -1,11 +1,16 @@
 import Button from '@/components/ui/Button';
 
-/** "Load more" under the results. Visual only until the backend paginates campaigns. */
-export default function LoadMoreButton() {
+interface LoadMoreButtonProps {
+  loading?: boolean;
+  onLoadMore: () => void;
+}
+
+/** "Load more" under the results; requests the next page from `GET /api/campaigns`. */
+export default function LoadMoreButton({ loading, onLoadMore }: LoadMoreButtonProps) {
   return (
     <div className="flex justify-center pt-3">
-      <Button variant="secondary" size="lg" className="px-6">
-        Load more campaigns
+      <Button variant="secondary" size="lg" className="px-6" disabled={loading} onClick={onLoadMore}>
+        {loading ? 'Loading more…' : 'Load more campaigns'}
       </Button>
     </div>
   );

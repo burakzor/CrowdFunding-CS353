@@ -37,7 +37,7 @@ export interface StretchGoal {
 
 export interface TeamMember {
   name: string;
-  role: 'Owner' | 'Manager' | 'Designer' | 'Engineer';
+  role: string;
   initials: string;
   tone: AvatarTone;
 }

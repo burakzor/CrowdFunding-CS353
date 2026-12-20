@@ -1,31 +1,44 @@
 import Link from 'next/link';
 
 import Avatar from '@/components/ui/Avatar';
-import Badge from '@/components/ui/Badge';
+import Badge, { type BadgeTone } from '@/components/ui/Badge';
 import { routes } from '@/constants/routes';
+import type { CampaignStatus } from '@/lib/campaigns/schemas';
 
 import type { CampaignDetail } from '../../_lib/types';
 import FollowButton from './FollowButton';
 
 interface CampaignHeaderProps {
   campaign: CampaignDetail;
+  status?: CampaignStatus;
 }
+
+const STATUS_BADGE: Record<CampaignStatus, { label: string; tone: BadgeTone; dot?: boolean }> = {
+  LIVE: { label: 'Live', tone: 'success', dot: true },
+  SUCCESSFUL: { label: 'Funded', tone: 'success' },
+  DRAFT: { label: 'Draft', tone: 'neutral' },
+  PENDING_REVIEW: { label: 'Pending review', tone: 'amber' },
+  REJECTED: { label: 'Rejected', tone: 'danger' },
+  FAILED: { label: 'Ended — not funded', tone: 'neutral' },
+  SUSPENDED: { label: 'Suspended', tone: 'danger' },
+};
 
 function categoryLabel({ summary, subcategory }: CampaignDetail) {
   return subcategory === summary.category ? summary.category : `${summary.category} · ${subcategory}`;
 }
 
 /** Status and category pills, title, tagline and the creator chip with a Follow toggle. */
-export default function CampaignHeader({ campaign }: CampaignHeaderProps) {
+export default function CampaignHeader({ campaign, status = 'LIVE' }: CampaignHeaderProps) {
   const { summary, creator } = campaign;
   const campaignsLabel = creator.campaignCount === 1 ? 'Creator · 1 campaign' : `Creator · ${creator.campaignCount} campaigns`;
+  const badge = STATUS_BADGE[status];
 
   return (
     <div className="flex flex-col gap-3.5 bg-surface px-4 py-5 md:flex-row md:flex-wrap md:items-end md:justify-between md:gap-5 md:bg-transparent md:p-0">
       <div className="flex max-w-190 flex-col gap-3.5 md:gap-3">
         <div className="flex flex-wrap gap-2">
-          <Badge tone="success" size="md" dot>
-            Live
+          <Badge tone={badge.tone} size="md" dot={badge.dot}>
+            {badge.label}
           </Badge>
           <span className="rounded-full border border-line bg-surface px-2.5 py-1 text-meta font-medium">
             {categoryLabel(campaign)}

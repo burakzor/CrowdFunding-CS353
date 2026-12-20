@@ -8,10 +8,12 @@ import ReferralLink from './ReferralLink';
 
 interface FundingPanelProps {
   campaign: CampaignDetail;
+  /** When set, disables "Back this campaign" and displays why (from `/eligibility` C7). */
+  backBlockedReason?: string | null;
 }
 
 /** Desktop funding aside: total, progress, backers, days left, back button, reminder and referral link. */
-export default function FundingPanel({ campaign }: FundingPanelProps) {
+export default function FundingPanel({ campaign, backBlockedReason }: FundingPanelProps) {
   const { summary } = campaign;
   const pct = percentOf(summary.pledged, summary.goal);
 
@@ -44,9 +46,22 @@ export default function FundingPanel({ campaign }: FundingPanelProps) {
           <span className="text-sm text-slate">{summary.daysLeft === 1 ? 'day to go' : 'days to go'}</span>
         </div>
       </div>
-      <ButtonLink href="#rewards" size="xl">
-        Back this campaign
-      </ButtonLink>
+      {backBlockedReason ? (
+        <div key="blocked" className="flex flex-col gap-2">
+          <button
+            type="button"
+            disabled
+            className="h-13 w-full cursor-not-allowed rounded-xl border border-dashed border-field bg-mist text-ui font-semibold text-slate"
+          >
+            Back this campaign
+          </button>
+          <span className="text-center text-meta font-medium text-amber-text">{backBlockedReason}</span>
+        </div>
+      ) : (
+        <ButtonLink key="enabled" href="#rewards" size="xl">
+          Back this campaign
+        </ButtonLink>
+      )}
       <DeadlineReminder endsAt={campaign.endsAt} />
       <ReferralLink link={campaign.referralLink} />
     </aside>
