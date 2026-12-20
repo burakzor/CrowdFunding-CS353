@@ -243,8 +243,9 @@ class CampaignApiTest {
     @Test
     void followUsesSessionIdentityAndAllowsPublicProfile() throws Exception {
         when(follows.creatorExists(2)).thenReturn(true);
-        when(follows.profile(2, 0)).thenReturn(new CreatorProfileResponse("maker", "bio", 10L, false));
+        when(follows.profile(2, 0)).thenReturn(new CreatorProfileResponse("maker", "Maker Name", "bio", 10L, false));
         mvc.perform(get("/api/creators/2")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.fullName").value("Maker Name"))
                 .andExpect(jsonPath("$.following").value(false));
         mvc.perform(put("/api/creators/2/follow").with(member(2))).andExpect(status().isBadRequest());
         mvc.perform(put("/api/creators/2/follow").with(member(4))).andExpect(status().isNoContent());

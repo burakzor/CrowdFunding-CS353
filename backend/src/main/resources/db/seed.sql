@@ -92,6 +92,7 @@ INSERT INTO RewardTier (campaign_id, tier_no, title, description, min_amount, qu
     (1, 2, 'Digital Supporter', 'The wallpaper pack and our thanks.', 10.00, NULL),
     (2, 1, 'Base Game', 'The boxed game.', 40.00, 50),
     (2, 2, 'Print and Play', 'Print the game at home.', 15.00, NULL),
+    (4, 1, 'Single Wallet', 'One aluminium wallet.', 30.00, 200),
     (5, 1, 'Supporter', 'Lifetime license and two sticker packs.', 25.00, NULL);
 
 INSERT INTO RewardItem (item_id, campaign_id, name, description) VALUES
@@ -100,12 +101,14 @@ INSERT INTO RewardItem (item_id, campaign_id, name, description) VALUES
     (3, 2, 'Dungeon Delvers Box', 'Board, cards and miniatures.'),
     (4, 2, 'Print and Play PDF', 'Printable version of the game.'),
     (5, 5, 'Lifetime License', 'License key for all platforms.'),
-    (6, 5, 'Sticker Pack', 'Five vinyl stickers.');
+    (6, 5, 'Sticker Pack', 'Five vinyl stickers.'),
+    (7, 4, 'Aluminium Wallet', 'Holds six cards.');
 
 INSERT INTO PhysicalItem (item_id, weight) VALUES
     (1, 1.20),
     (3, 2.50),
-    (6, 0.10);
+    (6, 0.10),
+    (7, 0.08);
 
 INSERT INTO DigitalItem (item_id, link) VALUES
     (2, 'https://example.com/downloads/lumo-wallpapers'),
@@ -118,6 +121,7 @@ INSERT INTO Includes (campaign_id, tier_no, item_id, quantity) VALUES
     (1, 2, 2, 1),
     (2, 1, 3, 1),
     (2, 2, 4, 1),
+    (4, 1, 7, 1),
     (5, 1, 5, 1),
     (5, 1, 6, 2);
 
@@ -128,7 +132,9 @@ INSERT INTO Ships (item_id, region_id, cost, estimated_delivery_date) VALUES
     (3, 1, 8.00, CURRENT_DATE + 45),
     (3, 2, 20.00, CURRENT_DATE + 55),
     (6, 1, 1.00, CURRENT_DATE - 10),
-    (6, 2, 2.00, CURRENT_DATE - 10);
+    (6, 2, 2.00, CURRENT_DATE - 10),
+    (7, 1, 3.00, CURRENT_DATE + 90),
+    (7, 2, 6.00, CURRENT_DATE + 100);
 
 -- Pledges to live campaigns go through trigger T1.
 INSERT INTO Pledge (backer_id, campaign_id, tier_no, region_id, amount, pledge_date, status) VALUES

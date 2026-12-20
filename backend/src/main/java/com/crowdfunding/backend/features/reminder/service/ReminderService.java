@@ -10,6 +10,7 @@ import com.crowdfunding.backend.features.reminder.model.Reminder;
 import com.crowdfunding.backend.features.reminder.model.ReminderCheck;
 import com.crowdfunding.backend.features.reminder.repository.ReminderRepository;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,11 +32,11 @@ public class ReminderService {
                 .toList();
     }
 
+    /** Empty when the backer has no reminder on the campaign. */
     @Transactional(readOnly = true)
-    public ReminderResponse getReminder(int backerId, int campaignId) {
+    public Optional<ReminderResponse> getReminder(int backerId, int campaignId) {
         return reminderRepository.findOne(backerId, campaignId)
-                .map(ReminderService::toResponse)
-                .orElseThrow(ReminderService::reminderNotFound);
+                .map(ReminderService::toResponse);
     }
 
     /** Creates the reminder or changes its hours (RM1/RM2). */
@@ -52,7 +53,7 @@ public class ReminderService {
         if (reminderRepository.upsert(backerId, campaignId, hoursBefore) == 0) {
             throw notLive();
         }
-        return getReminder(backerId, campaignId);
+        return getReminder(backerId, campaignId).orElseThrow(ReminderService::reminderNotFound);
     }
 
     @Transactional

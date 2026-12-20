@@ -13,11 +13,11 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class FollowRepository {
     private static final RowMapper<FollowedCreatorResponse> FOLLOW_MAPPER = (rs, rowNum) ->
-            new FollowedCreatorResponse(rs.getInt("creator_id"), rs.getString("user_name"),
+            new FollowedCreatorResponse(rs.getInt("creator_id"), rs.getString("user_name"), rs.getString("full_name"),
                     rs.getObject("followed_since", OffsetDateTime.class), rs.getString("bio"),
                     rs.getLong("live_campaigns"), rs.getLong("follower_count"));
     private static final RowMapper<CreatorProfileResponse> PROFILE_MAPPER = (rs, rowNum) ->
-            new CreatorProfileResponse(rs.getString("user_name"), rs.getString("bio"),
+            new CreatorProfileResponse(rs.getString("user_name"), rs.getString("full_name"), rs.getString("bio"),
                     rs.getLong("follower_count"), rs.getBoolean("following"));
 
     private final NamedParameterJdbcTemplate jdbc;
@@ -52,13 +52,13 @@ public class FollowRepository {
     // F3, F4. Public profile with the current viewer's follow state.
     public CreatorProfileResponse profile(int creatorId, int viewerId) {
         return jdbc.query("""
-                SELECT u.user_name, c.bio, COUNT(f.backer_id) AS follower_count,
+                SELECT u.user_name, u.full_name, c.bio, COUNT(f.backer_id) AS follower_count,
                        COUNT(*) FILTER (WHERE f.backer_id = :viewerId) > 0 AS following
                 FROM Creator c
                 JOIN Users u USING (user_id)
                 LEFT JOIN Follows f ON f.creator_id = c.user_id
                 WHERE c.user_id = :creatorId
-                GROUP BY u.user_name, c.bio
+                GROUP BY u.user_name, u.full_name, c.bio
                 """, Map.of("creatorId", creatorId, "viewerId", viewerId), PROFILE_MAPPER)
                 .stream().findFirst().orElseThrow(() -> new NotFoundException("CREATOR_NOT_FOUND", "Creator not found"));
     }
@@ -66,7 +66,7 @@ public class FollowRepository {
     // F5. Count campaigns and followers independently to avoid multiplying rows.
     public List<FollowedCreatorResponse> following(int backerId) {
         return jdbc.query("""
-                SELECT f.creator_id, u.user_name, f.followed_since, c.bio,
+                SELECT f.creator_id, u.user_name, u.full_name, f.followed_since, c.bio,
                        (SELECT COUNT(*) FROM Campaign ca
                         WHERE ca.creator_id = f.creator_id AND ca.status = 'LIVE') AS live_campaigns,
                        (SELECT COUNT(*) FROM Follows f2
