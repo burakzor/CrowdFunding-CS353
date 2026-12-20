@@ -91,9 +91,9 @@ import { formatGoal } from '@/app/(browse-layout)/campaigns/_lib/utils';
 | `src/components/ui` | Primitive design-system building blocks (`Button`, `Input`, `Card`, `Tooltip`). |
 | `src/components/features` | Globally shared components with business logic or composed of several primitives (`CampaignCard`, `NewsletterSignup`). May use sub-folders. |
 | `src/components/animations` | Reusable animation wrappers (`FadeIn`, `SlideUp`). |
-| `src/lib` | Framework-agnostic, non-React utilities (validators, formatters, `http/`). |
+| `src/lib` | Framework-agnostic, non-React utilities (formatters, `http/` with `basicFetch`, `AppError`, `parse-response`, `query-keys`). |
 | `src/hooks` | React hooks reused across unrelated domains. |
-| `src/context` | Global React context providers. |
+| `src/context` | Global React context providers (`QueryProvider.tsx`, `AuthContext.tsx` …). |
 | `src/constants` | App-wide constant values. |
 | `src/services` | Configuration of cross-cutting services (logging, analytics). |
 | `public/` (project root, not `src/`) | Static assets served from `/`. |
@@ -130,11 +130,14 @@ introducing a new slot.
 
 | File | Content |
 | --- | --- |
-| `api.ts` | Data-fetching functions for this domain (see [error-handling.md §2](error-handling.md#2-server-side-data-fetching-basicfetch--apperror)). |
+| `schemas.ts` | Zod schemas for form/request validation and API response parsing. |
+| `api.ts` | Data-fetching functions for this domain built on `basicFetch` (see [error-handling.md §2](error-handling.md#2-data-fetching-basicfetch--apperror)). |
 | `constants.ts` | Constants used only in this domain. |
-| `types.ts` | Interfaces/types used only in this domain. |
+| `types.ts` | Interfaces/types used only in this domain (prefer `z.infer<typeof ...>` when backed by a Zod schema). |
 | `utils.ts` | Pure helper functions used only in this domain. |
-| `hooks/` | Custom hooks used only in this domain (`useCampaignSort.ts`). |
+| `hooks/` | Custom React & TanStack Query hooks used only in this domain (`useCampaign.ts`, `useCreateCampaign.ts`). |
+
+Dynamic resource segments use numeric IDs matching the backend REST API (`/campaigns/[id]`, `/creators/[id]`). Build all links via `src/constants/routes.ts`.
 
 Create a file only when there is something to put in it.
 

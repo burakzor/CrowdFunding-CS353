@@ -9,8 +9,8 @@ import type { FollowedCreator } from './types';
 
 export const SAMPLE_FOLLOWED_CREATORS: FollowedCreator[] = [
   {
-    slug: 'atelier-nord',
-    profileSlug: 'atelier-nord',
+    id: 1,
+    profileId: 1,
     name: 'Atelier Nord',
     initials: 'AN',
     tone: 'sage',
@@ -20,8 +20,8 @@ export const SAMPLE_FOLLOWED_CREATORS: FollowedCreator[] = [
     followingSince: 'Nov 2, 2026',
   },
   {
-    slug: 'selin-arda',
-    profileSlug: 'atelier-nord',
+    id: 3,
+    profileId: 1,
     name: 'Selin Arda',
     initials: 'SA',
     tone: 'sand',
@@ -31,8 +31,8 @@ export const SAMPLE_FOLLOWED_CREATORS: FollowedCreator[] = [
     followingSince: 'Oct 21, 2026',
   },
   {
-    slug: 'northbeam-labs',
-    profileSlug: 'atelier-nord',
+    id: 5,
+    profileId: 1,
     name: 'Northbeam Labs',
     initials: 'NB',
     tone: 'olive',
@@ -42,8 +42,8 @@ export const SAMPLE_FOLLOWED_CREATORS: FollowedCreator[] = [
     followingSince: 'Sep 30, 2026',
   },
   {
-    slug: 'tidequarry-games',
-    profileSlug: 'atelier-nord',
+    id: 10,
+    profileId: 1,
     name: 'Tidequarry Games',
     initials: 'TG',
     tone: 'sky',
@@ -53,8 +53,8 @@ export const SAMPLE_FOLLOWED_CREATORS: FollowedCreator[] = [
     followingSince: 'Aug 14, 2026',
   },
   {
-    slug: 'kiln-and-moss',
-    profileSlug: 'atelier-nord',
+    id: 11,
+    profileId: 1,
     name: 'Kiln & Moss',
     initials: 'KM',
     tone: 'peach',

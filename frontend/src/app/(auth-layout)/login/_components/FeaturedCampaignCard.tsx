@@ -2,7 +2,7 @@ import ProgressBar from '@/components/ui/ProgressBar';
 import { formatCurrency } from '@/lib/format';
 import { findSampleCampaign } from '@/lib/sample-data/campaigns';
 
-import { FEATURED_CAMPAIGN_SLUG } from '../_lib/constants';
+import { FEATURED_CAMPAIGN_ID } from '../_lib/constants';
 
 /** Funded share shown on the card; floored so a campaign never looks further along than it is. */
 function fundedPercent(pledged: number, goal: number) {
@@ -11,7 +11,7 @@ function fundedPercent(pledged: number, goal: number) {
 
 /** Translucent progress card at the bottom of the Log in brand panel. */
 export default function FeaturedCampaignCard() {
-  const campaign = findSampleCampaign(FEATURED_CAMPAIGN_SLUG);
+  const campaign = findSampleCampaign(FEATURED_CAMPAIGN_ID);
   if (!campaign) return null;
 
   const percent = fundedPercent(campaign.pledged, campaign.goal);

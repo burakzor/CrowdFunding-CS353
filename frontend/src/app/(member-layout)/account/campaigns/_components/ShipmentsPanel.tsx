@@ -23,6 +23,7 @@ interface ShipmentsPanelProps {
 /** Shipments table; "Mark shipped" / "Mark delivered" advance a row's status locally. */
 export default function ShipmentsPanel({ shipments, totals }: ShipmentsPanelProps) {
   const [statusOverrides, setStatusOverrides] = useState<Record<string, ShipmentStatus>>({});
+  const [createdNotice, setCreatedNotice] = useState(false);
 
   function advance(shipment: Shipment) {
     const current = statusOverrides[shipment.id] ?? shipment.status;
@@ -33,9 +34,19 @@ export default function ShipmentsPanel({ shipments, totals }: ShipmentsPanelProp
   return (
     <Card as="section" padding="none" className="flex flex-col gap-3.5 px-6 py-5.5">
       <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <h2 className="m-0 font-display text-xl font-bold">Shipments</h2>
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 className="m-0 font-display text-xl font-bold">Shipments</h2>
+          <Button variant="secondary" size="sm" onClick={() => setCreatedNotice(true)}>
+            Create shipments
+          </Button>
+        </div>
         <ShipmentTotalsSummary totals={totals} />
       </div>
+      {createdNotice ? (
+        <p role="status" className="m-0 rounded-field border border-primary/25 bg-primary-wash px-3.5 py-2 text-sm text-primary">
+          Shipments are up to date for all captured physical pledges.
+        </p>
+      ) : null}
       <div className="overflow-x-auto">
         <Table className="min-w-190">
           <thead>
@@ -81,8 +92,8 @@ export default function ShipmentsPanel({ shipments, totals }: ShipmentsPanelProp
         </Table>
       </div>
       <span className="text-meta text-slate">
-        The address is copied from the backer’s survey answer when the shipment is created. A shipment delivered after
-        the region’s estimated date counts as late.
+        The address is copied from the backer’s profile when the shipment is created. A shipment delivered after the
+        region’s estimated date counts as late.
       </span>
     </Card>
   );

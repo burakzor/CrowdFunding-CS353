@@ -15,7 +15,7 @@ export const SAMPLE_NOTIFICATIONS: MemberNotification[] = [
     title: 'Driftwood ends in 48 hours',
     body: 'You asked to be reminded 48 hours before the deadline. You’ve pledged $45.00.',
     cta: 'View campaign',
-    href: routes.campaign('driftwood'),
+    href: routes.campaign(2),
   },
   {
     id: 'n2',
@@ -25,7 +25,7 @@ export const SAMPLE_NOTIFICATIONS: MemberNotification[] = [
     title: 'Atelier Nord launched “Halo — Pendant Light”',
     body: 'A new campaign from a creator you follow. Early bird tier: 150 available.',
     cta: 'View campaign',
-    href: routes.campaign('lumen'),
+    href: routes.campaign(1),
   },
   {
     id: 'n3',
@@ -55,7 +55,7 @@ export const SAMPLE_NOTIFICATIONS: MemberNotification[] = [
     title: 'Northbeam Labs launched “Orbit Mini”',
     body: 'A new campaign from a creator you follow.',
     cta: 'View campaign',
-    href: routes.campaign('orbit-mini'),
+    href: routes.campaign(5),
   },
 ];
 
@@ -84,9 +84,9 @@ export const SAMPLE_REMINDERS: DeadlineReminder[] = [
 ];
 
 export const REMINDER_CAMPAIGN_OPTIONS: ReminderCampaignOption[] = [
-  { slug: 'field-notes-from-anatolia', label: 'Field Notes from Anatolia — ends Nov 23' },
-  { slug: 'kettle-one', label: 'Kettle One — ends Nov 28' },
-  { slug: 'the-quiet-hours', label: 'The Quiet Hours — ends Dec 4' },
+  { campaignId: 3, label: 'Field Notes from Anatolia — ends Nov 23' },
+  { campaignId: 4, label: 'Kettle One — ends Nov 28' },
+  { campaignId: 6, label: 'The Quiet Hours — ends Dec 4' },
 ];
 
 export const REMINDER_HOUR_PRESETS = [24, 48, 72];

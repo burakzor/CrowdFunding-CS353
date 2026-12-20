@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { Suspense } from 'react';
 
-import { getSampleCampaignDetail, REGIONS, sampleCampaignSlugs } from '../_lib/sample-data';
+import { getSampleCampaignDetail, REGIONS } from '../_lib/sample-data';
 import AboutSection from './_components/AboutSection';
 import CampaignBreadcrumb from './_components/CampaignBreadcrumb';
 import CampaignHeader from './_components/CampaignHeader';
@@ -16,19 +17,19 @@ import StretchGoalsSection from './_components/StretchGoalsSection';
 import TeamSection from './_components/TeamSection';
 import { lowestPledge } from './_lib/utils';
 
-export function generateStaticParams() {
-  return sampleCampaignSlugs();
+interface CampaignContentProps {
+  params: Promise<{ id: string }>;
 }
 
-export async function generateMetadata({ params }: PageProps<'/campaigns/[slug]'>): Promise<Metadata> {
-  const { slug } = await params;
-  const campaign = getSampleCampaignDetail(slug);
+export async function generateMetadata({ params }: PageProps<'/campaigns/[id]'>): Promise<Metadata> {
+  const { id } = await params;
+  const campaign = getSampleCampaignDetail(id);
   return campaign ? { title: campaign.summary.title, description: campaign.tagline } : {};
 }
 
-export default async function CampaignPage({ params }: PageProps<'/campaigns/[slug]'>) {
-  const { slug } = await params;
-  const campaign = getSampleCampaignDetail(slug);
+async function CampaignContent({ params }: CampaignContentProps) {
+  const { id } = await params;
+  const campaign = getSampleCampaignDetail(id);
   if (!campaign) notFound();
 
   const { summary } = campaign;
@@ -49,7 +50,7 @@ export default async function CampaignPage({ params }: PageProps<'/campaigns/[sl
         </div>
       </div>
 
-      <CampaignSectionTabs slug={slug} current="campaign" />
+      <CampaignSectionTabs campaignId={summary.id} current="campaign" />
 
       <main className="mx-auto flex w-full max-w-page flex-wrap items-start gap-7 px-4 pt-5 pb-32 md:gap-10 md:px-6 md:pt-10 md:pb-24">
         <div className="flex min-w-0 shrink grow-999 basis-140 flex-col gap-7 md:gap-14">
@@ -57,10 +58,18 @@ export default async function CampaignPage({ params }: PageProps<'/campaigns/[sl
           <StretchGoalsSection goals={campaign.stretchGoals} total={summary.pledged} />
           <TeamSection team={campaign.team} />
         </div>
-        <RewardsPanel slug={slug} tiers={campaign.tiers} regions={REGIONS} />
+        <RewardsPanel campaignId={summary.id} tiers={campaign.tiers} regions={REGIONS} />
       </main>
 
       <MobileBackBar lowestPledge={lowestPledge(campaign.tiers)} />
     </>
+  );
+}
+
+export default function CampaignPage({ params }: PageProps<'/campaigns/[id]'>) {
+  return (
+    <Suspense fallback={<main className="mx-auto flex w-full max-w-page flex-1 px-4 pt-6 pb-24 md:px-6" />}>
+      <CampaignContent params={params} />
+    </Suspense>
   );
 }

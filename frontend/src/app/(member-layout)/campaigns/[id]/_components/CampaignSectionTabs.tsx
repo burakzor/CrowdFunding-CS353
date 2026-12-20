@@ -4,7 +4,7 @@ import { routes } from '@/constants/routes';
 import { cn } from '@/lib/cn';
 
 interface CampaignSectionTabsProps {
-  slug: string;
+  campaignId: number;
   /** `campaign` = full-width bar on the detail page; `qa` = underlined row on the Q&A page. */
   current: 'campaign' | 'qa';
   /** Number of comments and replies, shown next to the Q&A tab on the Q&A page. */
@@ -25,13 +25,13 @@ const SECTIONS: SectionTab[] = [
   { id: 'team', label: 'Team', anchor: '#team' },
 ];
 
-function sectionHref(slug: string, current: CampaignSectionTabsProps['current'], tab: SectionTab) {
+function sectionHref(campaignId: number, current: CampaignSectionTabsProps['current'], tab: SectionTab) {
   if (current === 'campaign') return tab.anchor;
-  return tab.id === 'campaign' ? routes.campaign(slug) : `${routes.campaign(slug)}${tab.anchor}`;
+  return tab.id === 'campaign' ? routes.campaign(campaignId) : `${routes.campaign(campaignId)}${tab.anchor}`;
 }
 
 /** Campaign / Rewards / Stretch goals / Team / Q&A navigation shared by the detail and Q&A pages. */
-export default function CampaignSectionTabs({ slug, current, commentCount }: CampaignSectionTabsProps) {
+export default function CampaignSectionTabs({ campaignId, current, commentCount }: CampaignSectionTabsProps) {
   const onDetail = current === 'campaign';
   const tabClass = onDetail
     ? 'flex-none border-b-2 px-2.5 py-3.5 text-sm whitespace-nowrap no-underline md:px-3 md:py-4.5 md:text-ui'
@@ -46,7 +46,7 @@ export default function CampaignSectionTabs({ slug, current, commentCount }: Cam
         return (
           <Link
             key={tab.id}
-            href={sectionHref(slug, current, tab)}
+            href={sectionHref(campaignId, current, tab)}
             aria-current={active ? 'true' : undefined}
             className={cn(tabClass, active ? activeClass : idleClass)}
           >
@@ -55,7 +55,7 @@ export default function CampaignSectionTabs({ slug, current, commentCount }: Cam
         );
       })}
       <Link
-        href={routes.campaignComments(slug)}
+        href={routes.campaignComments(campaignId)}
         aria-current={onDetail ? undefined : 'page'}
         className={cn(tabClass, onDetail ? idleClass : activeClass)}
       >

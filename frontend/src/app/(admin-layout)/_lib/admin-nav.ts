@@ -8,6 +8,7 @@ export interface AdminNavItem {
 export const ADMIN_NAV: AdminNavItem[] = [
   { label: 'Campaign review', href: routes.adminReview },
   { label: 'Delivery reports', href: routes.adminReports },
+  { label: 'Platform analytics', href: routes.adminAnalytics },
   { label: 'Users & categories', href: routes.adminUsers },
 ];
 

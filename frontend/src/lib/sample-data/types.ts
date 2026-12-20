@@ -28,10 +28,10 @@ export type CategoryName =
   | 'Art';
 
 export interface CampaignSummary {
-  slug: string;
+  id: number;
   title: string;
   creator: string;
-  creatorSlug: string;
+  creatorId: number;
   category: CategoryName;
   blurb: string;
   pledged: number;
@@ -44,6 +44,7 @@ export interface CampaignSummary {
 
 /** The signed-in member shown in the header (sample until auth exists). */
 export interface Viewer {
+  id: number;
   name: string;
   handle: string;
   initials: string;

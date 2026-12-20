@@ -1,3 +1,4 @@
+import Badge from '@/components/ui/Badge';
 import Card from '@/components/ui/Card';
 import Table from '@/components/ui/Table';
 import TableCell from '@/components/ui/TableCell';
@@ -14,6 +15,7 @@ const SCORE_TONE = {
   good: 'text-primary',
   fair: 'text-amber-text',
   poor: 'text-danger',
+  none: 'text-slate',
 } as const;
 
 /** Per-creator shipment and report history behind the reliability score. */
@@ -45,7 +47,15 @@ export default function DeliveryRecordTable({ records }: DeliveryRecordTableProp
                 <TableCell>{formatRate(record.lateRate)}</TableCell>
                 <TableCell>{String(record.reports)}</TableCell>
                 <TableCell>
-                  <strong className={SCORE_TONE[reliabilityTone(record.reliability)]}>{String(record.reliability)}</strong>
+                  {record.reliability === null ? (
+                    <Badge key="no-score" tone="neutral">
+                      No score yet
+                    </Badge>
+                  ) : (
+                    <strong key="score" className={SCORE_TONE[reliabilityTone(record.reliability)]}>
+                      {String(record.reliability)}
+                    </strong>
+                  )}
                 </TableCell>
               </tr>
             ))}

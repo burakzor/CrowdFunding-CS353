@@ -11,9 +11,9 @@ import { FEATURED_CAMPAIGN } from '../_lib/sample-data';
 
 /** Large hero card linking to the featured campaign (Lumen in the design). */
 export default function FeaturedCampaignCard() {
-  const campaign = findSampleCampaign(FEATURED_CAMPAIGN.slug);
+  const campaign = findSampleCampaign(FEATURED_CAMPAIGN.id);
   // Critical hero data: fail loudly (error.tsx) instead of rendering a partial card.
-  if (!campaign) throw new Error(`Featured campaign "${FEATURED_CAMPAIGN.slug}" is missing`);
+  if (!campaign) throw new Error(`Featured campaign "${FEATURED_CAMPAIGN.id}" is missing`);
 
   const stats = [
     { value: formatCurrency(campaign.pledged), label: `of ${formatCurrency(campaign.goal)} goal` },
@@ -23,7 +23,7 @@ export default function FeaturedCampaignCard() {
 
   return (
     <Link
-      href={routes.campaign(campaign.slug)}
+      href={routes.campaign(campaign.id)}
       className="flex flex-col overflow-hidden rounded-panel border border-line bg-surface text-ink no-underline shadow-hero transition duration-200 hover:-translate-y-0.5 hover:text-ink hover:shadow-card-hover"
     >
       <ImagePlaceholder tone={campaign.tone} className="relative flex aspect-16/10 items-start justify-between p-4">

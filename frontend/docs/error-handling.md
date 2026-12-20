@@ -4,35 +4,34 @@
 > Read this before writing any data fetching, error boundary, route handler, or
 > server action.
 >
-> **Status:** none of the HTTP layer exists yet. The files below are the agreed
-> design. When you need one, **create it exactly at the given path** following this
-> doc instead of inventing an alternative. Sentry, Axios, and React Query/SWR are
-> **not installed** — don't add them without asking.
+> **Status:** active. The HTTP layer (`src/lib/http/*`) and TanStack Query provider
+> (`src/context/QueryProvider.tsx`) are implemented. Sentry is not installed — don't
+> add it without asking.
 >
 > | File | Contents |
 > | --- | --- |
-> | `src/lib/http/parse-response.ts` | `unwrap()`, `readErrorMessage()` — the **only** code that knows the backend's response shape |
-> | `src/lib/http/app-error.ts` | `AppError` class |
-> | `src/lib/http/basic-fetch.ts` | `basicFetch<T>()` — the only way to call the backend |
-> | `src/lib/http/to-result.ts` | `toResult()` — turns non-fatal errors into inline-renderable data |
+> | `src/lib/http/parse-response.ts` | `unwrap()`, `readErrorPayload()`, `readErrorMessage()`, `pageResponseSchema()` — the **only** code that knows the Spring Boot response/error shape |
+> | `src/lib/http/app-error.ts` | `AppError` class (including backend `code` and `fieldErrors`) |
+> | `src/lib/http/basic-fetch.ts` | `basicFetch<T>()` — the only way to call the backend (`credentials: 'include'`, JSON serialization, optional Zod response validation, 429 retry) |
+> | `src/lib/http/to-result.ts` | `toResult()` — turns non-fatal 4xx errors into inline-renderable data |
+> | `src/lib/http/query-keys.ts` | Shared TanStack Query key factory across all 13 backend feature modules |
+> | `src/lib/http/on-error.ts` | `handleQueryError()` — centralized client error handler attached to `QueryProvider` |
 
 ## 1. Backend response shape
 
-The response format is owned by the backend and is **not fixed yet** (it may be a
-wrapper object, a plain payload, or differ between success and error). So:
+The Spring Boot backend returns:
 
-- **Do not assume or hardcode a response shape** anywhere in components, domain
-  fetchers, or this doc's helpers.
-- All knowledge of the shape lives in `src/lib/http/parse-response.ts`. Write it from
-  the real backend contract (Spring DTOs / OpenAPI spec) and change only this file
-  if the contract changes:
-  - `unwrap<T>(endpoint, status, body): T` — returns the payload from a 2xx body;
-    throws `AppError.backend(…)` if the body reports a failure and
-    `AppError.critical(…)` if required data is missing.
-  - `readErrorMessage(body): string | undefined` — extracts the user-facing message
-    from an error body, if the backend sends one.
+- **2xx success:** Plain JSON DTO directly (or `PageResponse<T>` `{ items, page, size, total }` for paginated lists; `204 No Content` has an empty body).
+- **4xx/5xx error:** `ErrorResponse` `{ status, code, message, fieldErrors: [{ field, message }] }`.
+- **Auth:** Session cookie (`JSESSIONID`, `SameSite=Lax`), proxied in development via Next.js `/api/:path*` rewrite and sent with `credentials: 'include'`.
 
-## 2. Server-side data fetching: `basicFetch` + `AppError`
+Rules:
+
+- **Do not assume or hardcode the error envelope** anywhere outside `src/lib/http/parse-response.ts`.
+- Use `unwrap<T>(endpoint, status, body, schema?)` with an optional Zod schema to validate 2xx payloads; validation failures throw `AppError.backend(…)`.
+- Use `readErrorPayload(body)` / `readErrorMessage(body)` to extract `code`, `message`, and `fieldErrors` from backend error responses.
+
+## 2. Data fetching: `basicFetch` + `AppError`
 
 - All backend calls go through `basicFetch`. Callers pass only the URL and an
   optional `RequestInit`; error handling is built in.
@@ -264,26 +263,14 @@ export default function Error({ error, retry }: { error: unknown; retry: () => v
 the same error twice · ❌ `redirect()` as an error-handling fallback (use it only
 when server-side state is reliable).
 
-## 5. Hook-level error handler (planned)
+## 5. Hook-level error handler
 
-Once the client data library is chosen (coding-rules R-9.2), client-side error UX is
-centralized in one `onError` provided at the root and overridable per hook. Keep the
-fetch adapter minimal; UX differences live here.
+Client-side error handling is centralized in `src/lib/http/on-error.ts` (`handleQueryError`)
+and wired into `QueryCache` and `MutationCache` inside `src/context/QueryProvider.tsx`:
 
-```ts
-// src/lib/http/on-error.ts
-import type { AppError } from '@/lib/http/app-error';
-
-export function onError(error: AppError) {
-  if (error.status === 401) {
-    // clear client session (auth mechanism TBD)
-  }
-  const message = error.userMessage;
-  if (message) {
-    // show error toast with `message` (toast library TBD)
-  }
-}
-```
+- On `401`, cached `queryKeys.me.all` is cleared to `null` so protected UI reflects signed-out status.
+- Forms and components inspect `AppError.is(error)` to render `error.userMessage` and per-field
+  `error.fieldErrors` inline.
 
 ## 6. Route handlers (`src/app/**/route.ts`) and server actions
 

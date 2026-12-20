@@ -23,6 +23,6 @@ export interface DeadlineReminder {
 }
 
 export interface ReminderCampaignOption {
-  slug: string;
+  campaignId: number;
   label: string;
 }

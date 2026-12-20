@@ -27,7 +27,7 @@ export interface CreatorTeamMember {
 }
 
 export interface CreatorProfile {
-  slug: string;
+  id: number;
   name: string;
   initials: string;
   tone: AvatarTone;
@@ -36,7 +36,7 @@ export interface CreatorProfile {
   followers: number;
   viewerFollows: boolean;
   /** Campaign the breadcrumb leads back to. */
-  featuredCampaign: { slug: string; title: string };
+  featuredCampaign: { id: number; title: string };
   campaigns: CreatorCampaign[];
   team: CreatorTeamMember[];
 }

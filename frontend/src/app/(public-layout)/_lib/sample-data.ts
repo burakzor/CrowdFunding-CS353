@@ -5,7 +5,7 @@
 
 /** Extra details the home hero shows for the featured campaign (the rest comes from SAMPLE_CAMPAIGNS). */
 export const FEATURED_CAMPAIGN = {
-  slug: 'lumen',
+  id: 1,
   tagline: 'Recycled aluminium, swappable heads',
   backers: 1312,
 } as const;

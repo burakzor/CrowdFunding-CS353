@@ -62,7 +62,7 @@ export const SAMPLE_PLEDGES: MyPledge[] = [
     hasSurvey: false,
     shipment: {
       steps: [
-        { label: 'Preparing', detail: 'Aug 20 · address copied from your survey', done: true },
+        { label: 'Preparing', detail: 'Aug 20 · address copied from your profile', done: true },
         { label: 'Shipped', detail: 'Aug 28 · Yurtiçi Kargo', done: true },
         { label: 'Delivered', detail: 'Marked delivered Sep 9 · estimated Sep 15', done: true },
       ],

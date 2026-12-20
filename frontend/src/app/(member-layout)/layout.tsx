@@ -1,3 +1,5 @@
+import { Suspense } from 'react';
+
 import MemberHeader from './_components/MemberHeader';
 import MemberHeaderSlot from './_components/MemberHeaderSlot';
 import MobileTabBar from './_components/MobileTabBar';
@@ -6,11 +8,15 @@ import MobileTabBar from './_components/MobileTabBar';
 export default function MemberLayout({ children }: LayoutProps<'/'>) {
   return (
     <div className="flex min-h-screen flex-col bg-mist">
-      <MemberHeaderSlot>
-        <MemberHeader />
-      </MemberHeaderSlot>
+      <Suspense fallback={<div className="h-17 border-b border-line bg-surface" />}>
+        <MemberHeaderSlot>
+          <MemberHeader />
+        </MemberHeaderSlot>
+      </Suspense>
       <div className="flex flex-1 flex-col">{children}</div>
-      <MobileTabBar />
+      <Suspense fallback={null}>
+        <MobileTabBar />
+      </Suspense>
     </div>
   );
 }

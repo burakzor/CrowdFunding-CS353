@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
+import { Suspense } from 'react';
 
-import { getSampleCampaignDetail, sampleCampaignSlugs } from '@/app/(member-layout)/campaigns/_lib/sample-data';
+import { getSampleCampaignDetail } from '@/app/(member-layout)/campaigns/_lib/sample-data';
 import ButtonLink from '@/components/ui/ButtonLink';
 import { routes } from '@/constants/routes';
 import { formatCurrency, formatCurrencyCents, formatNumber } from '@/lib/format';
@@ -20,14 +21,13 @@ import PledgeDetails from './_components/PledgeDetails';
 import StretchGoalUnlocked from './_components/StretchGoalUnlocked';
 import SuccessHero from './_components/SuccessHero';
 
-export function generateStaticParams() {
-  return sampleCampaignSlugs();
+interface PledgeSuccessContentProps {
+  params: Promise<{ id: string }>;
 }
 
-/** "Pledge confirmed": the held amount, any unlocked stretch goal, details and next steps. */
-export default async function PledgeSuccessPage({ params }: PageProps<'/campaigns/[slug]/pledge/success'>) {
-  const { slug } = await params;
-  const detail = getSampleCampaignDetail(slug);
+async function PledgeSuccessContent({ params }: PledgeSuccessContentProps) {
+  const { id } = await params;
+  const detail = getSampleCampaignDetail(id);
   if (!detail) notFound();
 
   const pledge = SAMPLE_CONFIRMED_PLEDGE;
@@ -92,10 +92,19 @@ export default async function PledgeSuccessPage({ params }: PageProps<'/campaign
         <ButtonLink href={routes.wallet} variant="primary" size="lg">
           View in wallet
         </ButtonLink>
-        <ButtonLink href={routes.campaign(slug)} variant="secondary" size="lg">
+        <ButtonLink href={routes.campaign(summary.id)} variant="secondary" size="lg">
           Back to campaign
         </ButtonLink>
       </div>
     </main>
+  );
+}
+
+/** "Pledge confirmed": the held amount, any unlocked stretch goal, details and next steps. */
+export default function PledgeSuccessPage({ params }: PageProps<'/campaigns/[id]/pledge/success'>) {
+  return (
+    <Suspense fallback={<main className="mx-auto flex w-full max-w-190 flex-1 px-6 pt-14 pb-24" />}>
+      <PledgeSuccessContent params={params} />
+    </Suspense>
   );
 }

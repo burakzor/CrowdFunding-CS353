@@ -31,7 +31,7 @@ export default function CreatorRow({ creator, following, onToggleFollow }: Creat
       <Avatar initials={creator.initials} tone={creator.tone} size="2xl" />
       <div className="flex min-w-0 flex-1 basis-80 flex-col gap-1.5">
         <Link
-          href={routes.creator(creator.profileSlug)}
+          href={routes.creator(creator.profileId)}
           className="self-start text-body-lg font-bold text-ink no-underline hover:text-primary"
         >
           {creator.name}

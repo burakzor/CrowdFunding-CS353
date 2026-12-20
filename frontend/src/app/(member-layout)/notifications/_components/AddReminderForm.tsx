@@ -31,9 +31,9 @@ export default function AddReminderForm({ campaigns, presets }: AddReminderFormP
       <strong className="text-ui">Add a reminder</strong>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="rem-camp">Campaign</Label>
-        <Select id="rem-camp" name="campaign" defaultValue={campaigns[0]?.slug}>
+        <Select id="rem-camp" name="campaign" defaultValue={String(campaigns[0]?.campaignId ?? '')}>
           {campaigns.map((campaign) => (
-            <option key={campaign.slug} value={campaign.slug}>
+            <option key={campaign.campaignId} value={campaign.campaignId}>
               {campaign.label}
             </option>
           ))}

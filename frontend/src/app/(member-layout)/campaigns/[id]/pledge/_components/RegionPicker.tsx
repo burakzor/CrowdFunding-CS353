@@ -21,7 +21,7 @@ export default function RegionPicker({ tier, selected, onSelect }: RegionPickerP
       <div className="flex flex-col gap-1">
         <h2 className="m-0 font-display text-body-lg font-semibold md:text-xl">Shipping region</h2>
         <p className="m-0 hidden text-sm text-slate md:block">
-          Your address is collected later in a backer survey, once the campaign is funded.
+          Your shipping address is copied from your account profile when the shipment is created.
         </p>
       </div>
       <div role="radiogroup" aria-label="Shipping region" className="grid gap-2 sm:grid-cols-2 md:gap-2.5 xl:grid-cols-3">
