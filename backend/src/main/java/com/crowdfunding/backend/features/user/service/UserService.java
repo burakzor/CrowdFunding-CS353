@@ -4,12 +4,18 @@ import com.crowdfunding.backend.common.exception.BadRequestException;
 import com.crowdfunding.backend.common.exception.BusinessRuleException;
 import com.crowdfunding.backend.common.exception.ForbiddenException;
 import com.crowdfunding.backend.common.exception.NotFoundException;
+import com.crowdfunding.backend.common.response.PageResponse;
 import com.crowdfunding.backend.features.user.dto.request.UpdateAddressRequest;
 import com.crowdfunding.backend.features.user.dto.request.UpdateBioRequest;
 import com.crowdfunding.backend.features.user.dto.request.UpdateProfileRequest;
 import com.crowdfunding.backend.features.user.dto.response.MeResponse;
+import com.crowdfunding.backend.features.user.dto.response.UserSummaryResponse;
+import com.crowdfunding.backend.features.user.model.AccountStatus;
 import com.crowdfunding.backend.features.user.model.Profile;
+import com.crowdfunding.backend.features.user.model.UserSummary;
 import com.crowdfunding.backend.features.user.repository.UserRepository;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
@@ -17,6 +23,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class UserService {
+
+    private static final int MAX_PAGE_SIZE = 100;
 
     private final UserRepository userRepository;
 
@@ -63,6 +71,44 @@ public class UserService {
         return getMe(userId);
     }
 
+    /** For administrators: searches the full name, user name and email. */
+    @Transactional(readOnly = true)
+    public PageResponse<UserSummaryResponse> getUsers(String query, AccountStatus status, int page, int size) {
+        if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
+            throw new BadRequestException("INVALID_PAGE",
+                    "page must be at least 0 and size between 1 and " + MAX_PAGE_SIZE);
+        }
+        String search = query.trim();
+        List<UserSummaryResponse> users = userRepository
+                .findUsers(search, status, size, (long) page * size).stream()
+                .map(UserService::toSummary)
+                .toList();
+        return PageResponse.of(users, page, size, userRepository.countUsers(search, status));
+    }
+
+    @Transactional(readOnly = true)
+    public UserSummaryResponse getUser(int userId) {
+        return userRepository.findUser(userId)
+                .map(UserService::toSummary)
+                .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User not found"));
+    }
+
+    /** For administrators. Nobody can lock themselves out. */
+    @Transactional
+    public UserSummaryResponse updateStatus(int adminId, int userId, AccountStatus status) {
+        if (adminId == userId) {
+            throw new BusinessRuleException("OWN_ACCOUNT", "You can't change the status of your own account");
+        }
+        userRepository.updateStatus(userId, status);
+        return getUser(userId);
+    }
+
+    /** For the security filter: the account is suspended, disabled or gone. */
+    @Transactional(readOnly = true)
+    public boolean isBlocked(int userId) {
+        return !userRepository.isActive(userId);
+    }
+
     /** For the campaign feature: makes the member a creator when they start their first campaign. */
     @Transactional
     public void ensureCreator(int memberId) {
@@ -83,6 +129,21 @@ public class UserService {
         return new MeResponse(p.userId(), p.fullName(), p.userName(), p.userEmail(),
                 p.phoneNumber(), p.registrationDate(), p.accountType(),
                 p.isCreator(), p.isBacker(), p.bio(), address);
+    }
+
+    private static UserSummaryResponse toSummary(UserSummary u) {
+        List<String> roles = new ArrayList<>();
+        if (u.isAdmin()) {
+            roles.add("ADMIN");
+        }
+        if (u.isCreator()) {
+            roles.add("CREATOR");
+        }
+        if (u.isBacker()) {
+            roles.add("BACKER");
+        }
+        return new UserSummaryResponse(u.userId(), u.fullName(), u.userName(), u.userEmail(),
+                roles, u.registrationDate(), u.status().name());
     }
 
     private static String blankToNull(String value) {

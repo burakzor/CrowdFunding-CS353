@@ -3,11 +3,8 @@ import type { Metadata } from 'next';
 import AccountTabs from '@/app/(member-layout)/_components/AccountTabs';
 import PageTitle from '@/components/ui/PageTitle';
 
-import AddressForm from './_components/AddressForm';
-import BioForm from './_components/BioForm';
-import ProfileForm from './_components/ProfileForm';
+import AccountProfilePanels from './_components/AccountProfilePanels';
 import TeamInvitationsPanel from './_components/TeamInvitationsPanel';
-import { SAMPLE_ADDRESS, SAMPLE_BIO, SAMPLE_PROFILE } from './_lib/sample-data';
 
 export const metadata: Metadata = {
   title: 'Profile & invitations',
@@ -22,16 +19,7 @@ export default function AccountProfilePage() {
         description="Update your contact details, default shipping address, creator bio and pending campaign team invitations."
       />
       <AccountTabs current="profile" />
-      <div className="grid items-start gap-6 lg:grid-cols-2">
-        <div className="flex flex-col gap-6">
-          <ProfileForm initialProfile={SAMPLE_PROFILE} />
-          <AddressForm initialAddress={SAMPLE_ADDRESS} />
-        </div>
-        <div className="flex flex-col gap-6">
-          <TeamInvitationsPanel />
-          <BioForm initialBio={SAMPLE_BIO} />
-        </div>
-      </div>
+      <AccountProfilePanels invitationsPanel={<TeamInvitationsPanel />} />
     </main>
   );
 }

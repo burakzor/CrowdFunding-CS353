@@ -1,8 +1,7 @@
-import type { CategoryName } from '@/lib/sample-data/types';
-
 export type SortKey = 'newest' | 'ending' | 'funded';
 
-export type CategoryFilter = 'All' | CategoryName;
+/** Numeric backend `categoryId`, or `null` for all categories. */
+export type CategoryFilter = number | null;
 
 /** `lt50` = under 50%, `mid` = 50–99%, `funded` = 100% or more. */
 export type ProgressFilter = 'any' | 'lt50' | 'mid' | 'funded';

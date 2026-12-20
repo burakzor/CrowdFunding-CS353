@@ -1,34 +1,40 @@
+import Input from '@/components/ui/Input';
 import Label from '@/components/ui/Label';
 
 interface UsernameFieldProps {
-  defaultValue: string;
+  value: string;
+  onChange: (value: string) => void;
+  error?: string;
 }
 
-/**
- * Username input in its "available" state (Evergreen border + check message).
- * The shared `Input` has no valid/success state, so the input is styled here with the same tokens.
- */
-export default function UsernameField({ defaultValue }: UsernameFieldProps) {
+/** Username input; availability is checked by `POST /api/auth/register` (409 on conflict). */
+export default function UsernameField({ value, onChange, error }: UsernameFieldProps) {
   return (
     <div className="flex flex-col gap-2">
       <Label htmlFor="reg-user" variant="form">
         Username
       </Label>
-      <input
+      <Input
         id="reg-user"
-        name="username"
+        name="userName"
         type="text"
         autoComplete="username"
-        defaultValue={defaultValue}
-        aria-describedby="reg-user-status"
-        className="h-12.5 w-full min-w-0 rounded-field border border-primary bg-surface px-3.5 text-ui text-ink focus:outline-2 focus:outline-offset-1 focus:outline-primary"
+        placeholder="e.g. talhab"
+        fieldSize="lg"
+        value={value}
+        invalid={Boolean(error)}
+        aria-describedby="reg-user-hint"
+        onChange={(event) => onChange(event.target.value)}
       />
-      <span id="reg-user-status" className="flex items-center gap-1.5 text-meta font-medium text-primary">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M5 12l5 5 9-10" />
-        </svg>
-        <span>Username is available</span>
-      </span>
+      {error ? (
+        <span id="reg-user-hint" className="text-meta text-danger">
+          {error}
+        </span>
+      ) : (
+        <span id="reg-user-hint" className="text-meta text-slate">
+          Letters, numbers, “.”, “_” and “-” only.
+        </span>
+      )}
     </div>
   );
 }

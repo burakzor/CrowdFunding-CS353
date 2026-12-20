@@ -5,6 +5,8 @@ import com.crowdfunding.backend.common.exception.GlobalExceptionHandler;
 import com.crowdfunding.backend.common.response.PageResponse;
 import com.crowdfunding.backend.config.PlatformProperties;
 import com.crowdfunding.backend.features.campaign.controller.CampaignController;
+import com.crowdfunding.backend.features.campaign.dto.response.CampaignResponse;
+import com.crowdfunding.backend.features.campaign.dto.response.InvitationCandidateResponse;
 import com.crowdfunding.backend.features.campaign.dto.response.InvitationResponse;
 import com.crowdfunding.backend.features.campaign.model.CampaignAccess;
 import com.crowdfunding.backend.features.campaign.model.CampaignFilter;
@@ -27,6 +29,7 @@ import com.crowdfunding.backend.features.reward.service.RewardService;
 import com.crowdfunding.backend.features.user.service.UserService;
 import com.crowdfunding.backend.security.AuthUser;
 import com.crowdfunding.backend.security.SecurityConfig;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -98,6 +101,80 @@ class CampaignApiTest {
                 .param("sort", "ENDING_SOON").param("page", "1").param("size", "12"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(10));
         mvc.perform(get("/api/campaigns").param("size", "0")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void creatorProfileUsesPublicCampaignsEvenWhenViewedByTheOwner() throws Exception {
+        var published = new CampaignResponse(12, 2, 1, "Lamp", "Desk lamp", BigDecimal.TEN, "SUCCESSFUL",
+                null, BigDecimal.TEN, 1L, 100, 0, "Tech", null, "maker", null, 1L, null);
+        when(campaigns.publicCampaigns(2)).thenReturn(List.of(published));
+
+        mvc.perform(get("/api/creators/2/campaigns")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].creatorId").value(2))
+                .andExpect(jsonPath("$[0].status").value("SUCCESSFUL"));
+        mvc.perform(get("/api/creators/2/campaigns").with(member(2))).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].campaignId").value(12));
+        verify(campaigns, times(2)).publicCampaigns(2);
+        verifyNoMoreInteractions(campaigns);
+    }
+
+    @Test
+    void emptyProfileAndMissingCreatorAreDistinct() throws Exception {
+        when(campaigns.creatorExists(2)).thenReturn(true);
+        mvc.perform(get("/api/creators/2/campaigns")).andExpect(status().isOk())
+                .andExpect(content().string("[]"));
+        mvc.perform(get("/api/creators/99/campaigns")).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("CREATOR_NOT_FOUND"));
+    }
+
+    @Test
+    void onlyTheInvitationOwnerCanSearchEvenForPublicCampaigns() throws Exception {
+        String url = "/api/campaigns/9/invitations/search";
+        when(campaigns.access(9, 3, false)).thenReturn(new CampaignAccess(2, "LIVE", true, true));
+        when(campaigns.access(9, 4, false)).thenReturn(new CampaignAccess(2, "LIVE", false, false));
+
+        mvc.perform(get(url).param("q", "alex")).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("LOGIN_REQUIRED"));
+        verifyNoInteractions(campaigns);
+        for (int viewer : List.of(3, 4)) {
+            mvc.perform(get(url).param("q", "alex").with(member(viewer))).andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("CAMPAIGN_OWNER_REQUIRED"));
+        }
+        verify(campaigns, never()).searchInvitees(anyInt(), anyInt(), anyString());
+    }
+
+    @Test
+    void candidateSearchRejectsBlankOrUnboundedQueries() throws Exception {
+        String url = "/api/campaigns/9/invitations/search";
+        when(campaigns.access(9, 2, false)).thenReturn(new CampaignAccess(2, "DRAFT", false, false));
+        mvc.perform(get(url).with(member(2))).andExpect(status().isBadRequest());
+        for (String query : List.of("   ", "x", "a".repeat(256))) {
+            mvc.perform(get(url).with(member(2)).param("q", query)).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("INVALID_INVITATION_QUERY"));
+        }
+        verify(campaigns, never()).searchInvitees(anyInt(), anyInt(), anyString());
+    }
+
+    @Test
+    void ownerCanFindByUserNameOrEmailAndInviteByReturnedMemberId() throws Exception {
+        String invitations = "/api/campaigns/9/invitations";
+        when(campaigns.access(eq(9), eq(2), anyBoolean())).thenReturn(new CampaignAccess(2, "DRAFT", false, false));
+        var candidate = new InvitationCandidateResponse(7, "alex");
+        for (String query : List.of("ale", "Alex@example.org")) {
+            when(campaigns.searchInvitees(9, 2, query)).thenReturn(List.of(candidate));
+            mvc.perform(get(invitations + "/search").with(member(2)).param("q", " " + query + " "))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$[0].memberId").value(7))
+                    .andExpect(jsonPath("$[0].userName").value("alex"))
+                    .andExpect(jsonPath("$[0].email").doesNotExist())
+                    .andExpect(jsonPath("$[0].userEmail").doesNotExist());
+        }
+        when(campaigns.activeMemberExists(7)).thenReturn(true);
+        when(campaigns.invite(9, 7, "DESIGNER")).thenReturn(new InvitationResponse(9, "Lamp", 7, "DESIGNER", "PENDING"));
+        mvc.perform(post(invitations + "/7").with(member(2)).param("role", "DESIGNER"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.memberId").value(7));
+        verify(campaigns).access(9, 2, true);
+        verify(alerts).notify(eq(7), eq(9), eq(NotificationType.ADDED_TO_TEAM), anyString());
     }
 
     @Test

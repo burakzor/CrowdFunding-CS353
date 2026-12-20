@@ -1,15 +1,17 @@
 'use client';
 
-import { useState } from 'react';
-
 import Input from '@/components/ui/Input';
 import Label from '@/components/ui/Label';
 import { cn } from '@/lib/cn';
 
 import { checkPassword } from '../_lib/utils';
 
-/** Sample value from the design so the strength meter shows a partial state on first render. */
-const INITIAL_PASSWORD = 'seedline7';
+interface PasswordStrengthFieldProps {
+  value: string;
+  onChange: (value: string) => void;
+  error?: string;
+}
+
 const BARS = [0, 1, 2, 3];
 /** Fill colour of the active bars by score (1 weak → 4 strong). */
 const SCORE_FILL = ['bg-danger', 'bg-attention', 'bg-primary', 'bg-primary'] as const;
@@ -19,9 +21,8 @@ function barClass(index: number, score: number) {
 }
 
 /** New-password input with a four-step strength meter and rule checklist. */
-export default function PasswordStrengthField() {
-  const [password, setPassword] = useState(INITIAL_PASSWORD);
-  const { rules, score } = checkPassword(password);
+export default function PasswordStrengthField({ value, onChange, error }: PasswordStrengthFieldProps) {
+  const { rules, score } = checkPassword(value);
 
   return (
     <div className="flex flex-col gap-2">
@@ -35,9 +36,11 @@ export default function PasswordStrengthField() {
         autoComplete="new-password"
         placeholder="At least 8 characters"
         fieldSize="lg"
-        value={password}
-        onChange={(event) => setPassword(event.target.value)}
+        value={value}
+        invalid={Boolean(error)}
+        onChange={(event) => onChange(event.target.value)}
       />
+      {error ? <span className="text-meta text-danger">{error}</span> : null}
       <div aria-hidden="true" className="grid grid-cols-4 gap-1">
         {BARS.map((index) => (
           <span key={index} className={cn('h-1 rounded-full', barClass(index, score))} />

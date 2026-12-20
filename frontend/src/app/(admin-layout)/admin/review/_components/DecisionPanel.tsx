@@ -12,6 +12,8 @@ interface DecisionPanelProps {
   decision: ReviewDecision | undefined;
   reason: string;
   reasonMissing: boolean;
+  isSubmitting?: boolean;
+  errorMessage?: string | null;
   onReasonChange: (value: string) => void;
   onApprove: () => void;
   onReject: () => void;
@@ -23,6 +25,8 @@ export default function DecisionPanel({
   decision,
   reason,
   reasonMissing,
+  isSubmitting,
+  errorMessage,
   onReasonChange,
   onApprove,
   onReject,
@@ -50,6 +54,11 @@ export default function DecisionPanel({
         </div>
       ) : (
         <div key="undecided" className="flex flex-col gap-3">
+          {errorMessage ? (
+            <p role="alert" className="m-0 rounded-field bg-danger-tint px-3.5 py-2 text-sm font-medium text-danger">
+              {errorMessage}
+            </p>
+          ) : null}
           <Label htmlFor="review-reason">Reason (required to reject — the creator sees it)</Label>
           <Textarea
             id="review-reason"
@@ -64,11 +73,11 @@ export default function DecisionPanel({
             {reasonMissing ? MISSING_REASON_ERROR : ''}
           </span>
           <div className="flex flex-wrap gap-2.5">
-            <Button size="lg" onClick={onApprove}>
-              Approve and go live
+            <Button size="lg" disabled={isSubmitting} onClick={onApprove}>
+              {isSubmitting ? 'Saving…' : 'Approve and go live'}
             </Button>
-            <Button size="lg" variant="danger" onClick={onReject}>
-              Reject
+            <Button size="lg" variant="danger" disabled={isSubmitting} onClick={onReject}>
+              {isSubmitting ? 'Saving…' : 'Reject'}
             </Button>
           </div>
           <span className="text-meta text-slate">

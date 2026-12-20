@@ -1,26 +1,19 @@
 import type { Metadata } from 'next';
-
-import { SAMPLE_CAMPAIGNS } from '@/lib/sample-data/campaigns';
+import { Suspense } from 'react';
 
 import CampaignBrowser from './_components/CampaignBrowser';
-import ExploreHeader from './_components/ExploreHeader';
-import LoadMoreButton from './_components/LoadMoreButton';
 
 export const metadata: Metadata = {
   title: 'Explore campaigns',
 };
 
-/** Explore: search header, then the filterable, sortable campaign list. */
+/** Explore: search header, then the filterable, sortable live campaign list. */
 export default function ExplorePage() {
-  // Design sample data; replace with a `basicFetch` fetcher in `_lib/api.ts` once the API exists.
-  const campaigns = SAMPLE_CAMPAIGNS;
-
   return (
     <main className="flex flex-1 flex-col">
-      <ExploreHeader />
-      <CampaignBrowser campaigns={campaigns}>
-        <LoadMoreButton />
-      </CampaignBrowser>
+      <Suspense fallback={<div className="mx-auto w-full max-w-page px-6 py-10 text-sm text-slate">Loading campaigns…</div>}>
+        <CampaignBrowser />
+      </Suspense>
     </main>
   );
 }

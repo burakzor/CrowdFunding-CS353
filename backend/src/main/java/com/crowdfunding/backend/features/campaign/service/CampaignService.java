@@ -11,6 +11,7 @@ import com.crowdfunding.backend.features.campaign.dto.request.ReviewRequest;
 import com.crowdfunding.backend.features.campaign.dto.request.StretchGoalRequest;
 import com.crowdfunding.backend.features.campaign.dto.response.CampaignResponse;
 import com.crowdfunding.backend.features.campaign.dto.response.EligibilityResponse;
+import com.crowdfunding.backend.features.campaign.dto.response.InvitationCandidateResponse;
 import com.crowdfunding.backend.features.campaign.dto.response.InvitationResponse;
 import com.crowdfunding.backend.features.campaign.dto.response.StretchGoalResponse;
 import com.crowdfunding.backend.features.campaign.dto.response.TeamMemberResponse;
@@ -101,6 +102,15 @@ public class CampaignService {
     }
 
     @Transactional(readOnly = true)
+    public List<CampaignResponse> creatorCampaigns(int creatorId) {
+        List<CampaignResponse> campaigns = campaignRepository.publicCampaigns(creatorId);
+        if (campaigns.isEmpty() && !campaignRepository.creatorExists(creatorId)) {
+            throw new NotFoundException("CREATOR_NOT_FOUND", "Creator not found");
+        }
+        return campaigns;
+    }
+
+    @Transactional(readOnly = true)
     public List<CampaignResponse> mine(int userId) {
         return campaignRepository.list(userId, 0, false);
     }
@@ -173,13 +183,30 @@ public class CampaignService {
         notificationService.notifyBackers(campaignId, type, message);
     }
 
-    @Transactional
-    public InvitationResponse invite(int campaignId, int userId, int memberId, String role) {
-        var access = campaignRepository.access(campaignId, userId, true);
-        if (access.owner() != userId) {
+    @Transactional(readOnly = true)
+    public List<InvitationCandidateResponse> searchInvitees(int campaignId, AuthUser user, String q) {
+        // SecurityConfig allows anonymous campaign GETs. Invitation search is owner-only.
+        if (user == null) {
+            throw new UnauthorizedException("LOGIN_REQUIRED", "Sign in to search for team members");
+        }
+        requireInvitationOwner(campaignId, user.userId(), false);
+        String query = q.strip();
+        if (query.length() < 2 || query.length() > 255) {
+            throw new BadRequestException("INVALID_INVITATION_QUERY", "Enter between 2 and 255 characters");
+        }
+        return campaignRepository.searchInvitees(campaignId, user.userId(), query);
+    }
+
+    private void requireInvitationOwner(int campaignId, int userId, boolean lock) {
+        if (campaignRepository.access(campaignId, userId, lock).owner() != userId) {
             throw new ForbiddenException("CAMPAIGN_OWNER_REQUIRED", "Only the creator can invite");
         }
-        if (!campaignRepository.memberExists(memberId)) {
+    }
+
+    @Transactional
+    public InvitationResponse invite(int campaignId, int userId, int memberId, String role) {
+        requireInvitationOwner(campaignId, userId, true);
+        if (!campaignRepository.activeMemberExists(memberId)) {
             throw new NotFoundException("MEMBER_NOT_FOUND", "Member not found");
         }
         if (memberId == userId || !TEAM_ROLES.contains(role)) {
