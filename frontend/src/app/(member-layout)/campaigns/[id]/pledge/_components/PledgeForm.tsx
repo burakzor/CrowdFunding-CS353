@@ -1,11 +1,13 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 import { useWallet } from '@/app/(member-layout)/_lib/hooks/useWallet';
 import InlineMessage from '@/components/ui/InlineMessage';
 import { routes } from '@/constants/routes';
+import { useMe } from '@/hooks/useAuth';
 import { errorMessage, isUnauthorized } from '@/lib/http/error-message';
 
 import { useConfirmPledge } from '../_lib/hooks/useConfirmPledge';
@@ -13,7 +15,16 @@ import { usePledgeCheck } from '../_lib/hooks/usePledgeCheck';
 import { useReferrer, useRegions, useShippingOptions, useTiers } from '../_lib/hooks/usePledgeData';
 import type { PledgeCampaign, PledgeInput } from '../_lib/schemas';
 import type { ConfirmState } from '../_lib/types';
-import { buildChecks, buildQuote, deadlineLabel, isDigitalOnly, parseAmount, shortTitle } from '../_lib/utils';
+import {
+  addressCheck,
+  buildChecks,
+  buildQuote,
+  deadlineLabel,
+  hasShippingAddress,
+  isDigitalOnly,
+  parseAmount,
+  shortTitle,
+} from '../_lib/utils';
 import AmountField from './AmountField';
 import MobileConfirmBar from './MobileConfirmBar';
 import PledgeSection from './PledgeSection';
@@ -32,6 +43,7 @@ interface PledgeFormProps {
 /** Interactive pledge form: region, amount, live totals, wallet hold, server checks and confirmation. */
 export default function PledgeForm({ campaign, tierNo, referrerId }: PledgeFormProps) {
   const router = useRouter();
+  const { data: me } = useMe();
   const { campaignId } = campaign;
   const [pickedRegion, setPickedRegion] = useState<number | null>(null);
   // null = follow the minimum for the selected region until the member types an amount.
@@ -70,7 +82,7 @@ export default function PledgeForm({ campaign, tierNo, referrerId }: PledgeFormP
   const regionName =
     option?.regionName ?? regions.data?.find((r) => r.regionId === regionId)?.name ?? 'your region';
   const serverResult = check.isCurrent ? (check.data ?? null) : null;
-  const checks = buildChecks(serverResult, {
+  const serverChecks = buildChecks(serverResult, {
     tier,
     quote,
     digital,
@@ -79,12 +91,16 @@ export default function PledgeForm({ campaign, tierNo, referrerId }: PledgeFormP
     live: campaign.status === 'LIVE',
     balance,
   });
+  // Shipments copy the backer's profile address, so a physical reward needs one before pledging.
+  const needsAddress = !digital && me !== undefined && me !== null && !hasShippingAddress(me.address);
+  const checks = digital || !me ? serverChecks : [...serverChecks, addressCheck(!needsAddress)];
 
   let confirmState: ConfirmState = 'checking';
   if (confirm.isPending || confirm.isSuccess) confirmState = 'submitting';
   else if (isUnauthorized(check.error) || isUnauthorized(wallet.error)) confirmState = 'signed-out';
   else if (serverResult) confirmState = serverResult.valid ? 'ready' : 'blocked';
   else if (input === null || checks.some((c) => !c.ok)) confirmState = 'blocked';
+  if (needsAddress && (confirmState === 'ready' || confirmState === 'checking')) confirmState = 'blocked';
 
   function handleConfirm() {
     if (!input || confirmState !== 'ready') return;
@@ -105,6 +121,15 @@ export default function PledgeForm({ campaign, tierNo, referrerId }: PledgeFormP
     notice = (
       <InlineMessage key="check-error" tone="error">
         <span>{errorMessage(check.error, 'The pledge could not be checked.')}</span>
+      </InlineMessage>
+    );
+  } else if (needsAddress) {
+    notice = (
+      <InlineMessage key="address" tone="error">
+        <span>This reward ships physical items. Add your shipping address before backing.</span>
+        <Link href={routes.profile} className="font-semibold no-underline">
+          Add address
+        </Link>
       </InlineMessage>
     );
   }

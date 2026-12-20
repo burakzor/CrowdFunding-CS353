@@ -55,6 +55,8 @@ export default function ReportDetail({
     { label: 'Estimated delivery', value: report.estimatedDelivery ? formatDate(report.estimatedDelivery) : '—' },
   ];
   const deliveredAt = report.deliveredAt ? formatDateTime(report.deliveredAt) : 'Not delivered';
+  // The backend keeps the previous note when an empty one is sent, so a final decision needs a note.
+  const noteMissing = note.trim() === '';
 
   return (
     <Card as="section" className="flex min-w-0 grow basis-100 flex-col gap-3.5">
@@ -97,10 +99,10 @@ export default function ReportDetail({
                 Start review
               </Button>
             ) : null}
-            <Button disabled={busy} onClick={onResolve}>
+            <Button disabled={busy || noteMissing} onClick={onResolve}>
               Resolve
             </Button>
-            <Button variant="danger" disabled={busy} onClick={onReject}>
+            <Button variant="danger" disabled={busy || noteMissing} onClick={onReject}>
               Reject
             </Button>
           </div>
@@ -110,8 +112,8 @@ export default function ReportDetail({
             </span>
           ) : null}
           <span className="text-meta text-slate">
-            The backer sees the note and gets a notification when the report is resolved. A resolved report lowers the
-            creator’s reliability score.
+            Resolve and Reject need a note: the backer sees it and gets a notification. The note is optional for Start
+            review. A resolved report lowers the creator’s reliability score.
           </span>
         </div>
       ) : (

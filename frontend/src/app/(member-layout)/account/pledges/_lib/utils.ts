@@ -1,7 +1,7 @@
 import type { Pledge } from '@/app/(member-layout)/_lib/schemas';
 import { formatDate, formatShortDate } from '@/lib/format';
 
-import type { MyShipment } from './schemas';
+import type { BackerSurvey, MyShipment } from './schemas';
 import type { ShipmentStep } from './types';
 
 /** Row subtitle: "Lamp tier · ends Nov 16" / "Lamp tier · collected" / "Lamp tier · released". */
@@ -59,4 +59,15 @@ export function canReportShipment(shipment: MyShipment, today = new Date()) {
   if (shipment.status === 'LOST' || shipment.status === 'RETURNED' || shipment.late) return true;
   if (!shipment.estimatedDelivery) return false;
   return new Date(`${shipment.estimatedDelivery}T23:59:59`) < today;
+}
+
+/** Status pill for a backer's survey: closed and partly answered (e.g. seeded data) reads as such. */
+export function surveyStatus(survey: BackerSurvey): { label: string; done: boolean } {
+  const answeredCount = survey.questions.filter((q) => q.answer !== null && q.answer.trim() !== '').length;
+  if (survey.answered) return { label: 'Answered', done: true };
+  if (survey.open) {
+    return { label: answeredCount > 0 ? 'Partly answered' : 'Not answered yet', done: false };
+  }
+  if (answeredCount === 0) return { label: 'Closed · not answered', done: false };
+  return { label: `Closed · ${answeredCount} of ${survey.questions.length} answered`, done: false };
 }

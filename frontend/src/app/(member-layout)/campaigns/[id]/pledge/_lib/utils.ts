@@ -1,3 +1,4 @@
+import type { MemberAddress } from '@/lib/auth/schemas';
 import { formatCurrency, formatCurrencyCents, formatShortDate } from '@/lib/format';
 
 import type { PledgeCheckResult, PledgeConfirmation, PledgeRule, Tier, TierItem } from './schemas';
@@ -16,6 +17,20 @@ export function deadlineLabel(deadline: string | null) {
 /** A tier made only of digital items needs no shipping region. */
 export function isDigitalOnly(tier: Tier) {
   return tier.items.every((item) => item.itemType === 'DIGITAL');
+}
+
+/** Every field of the profile's shipping address is filled in (shipments copy it from there). */
+export function hasShippingAddress(address: MemberAddress | null) {
+  return Boolean(address && [address.street, address.city, address.postalCode, address.country].every((f) => f.trim()));
+}
+
+/** The client-side "shipping address" row added to the checks for a reward with physical items. */
+export function addressCheck(saved: boolean): PledgeCheck {
+  return {
+    id: 'SHIPPING_ADDRESS',
+    ok: saved,
+    text: saved ? 'Shipping address saved in your profile' : 'Add a shipping address to your profile',
+  };
 }
 
 /** "1× Lumen lamp", "1× Assembly guide (digital)". */

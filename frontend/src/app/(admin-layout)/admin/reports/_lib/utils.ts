@@ -1,5 +1,5 @@
 import { RELIABILITY_FAIR, RELIABILITY_GOOD } from './constants';
-import type { DeliveryReport } from './schemas';
+import type { CreatorRecord, DeliveryReport } from './schemas';
 import type { ReportFilter } from './types';
 
 export function matchesFilter(report: DeliveryReport, filter: ReportFilter) {
@@ -13,6 +13,11 @@ export function isOpenReport(report: DeliveryReport) {
 /** Display number, e.g. `#DR-118`. */
 export function reportNumber(report: DeliveryReport) {
   return `#DR-${report.reportId}`;
+}
+
+/** A score means something only once the creator has shipped something (0 shipments would read as a red 0). */
+export function hasReliabilityScore(record: CreatorRecord) {
+  return record.reliability !== null && record.deliveries > 0;
 }
 
 export function reliabilityTone(score: number | null) {

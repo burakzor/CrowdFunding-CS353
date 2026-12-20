@@ -16,10 +16,11 @@ import { useUnreadCount } from '../_lib/hooks/useUnreadCount';
 export default function NotificationsLink() {
   const active = usePathname() === routes.notifications;
   const { data: me } = useMe();
-  const unread = useUnreadCount({ enabled: Boolean(me) }).data ?? 0;
+  const isMember = me?.accountType === 'MEMBER';
+  const unread = useUnreadCount({ enabled: isMember }).data ?? 0;
 
-  // Signed out (`me` is null, not just loading): the avatar slot shows Log in instead.
-  if (me === null) return null;
+  // Signed out (`me` is null, not just loading) or an administrator: members only.
+  if (me !== undefined && !isMember) return null;
 
   return (
     <Link
