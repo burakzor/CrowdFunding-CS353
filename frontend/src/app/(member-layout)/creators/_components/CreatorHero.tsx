@@ -13,6 +13,8 @@ import { errorMessage, isUnauthorized } from '@/lib/http/error-message';
 interface CreatorHeroProps {
   creatorId: number;
   name: string;
+  /** Shown under the full name as `@userName`. */
+  userName: string;
   initials: string;
   tone: AvatarTone;
   bio: string | null;
@@ -26,6 +28,7 @@ interface CreatorHeroProps {
 export default function CreatorHero({
   creatorId,
   name,
+  userName,
   initials,
   tone,
   bio,
@@ -49,6 +52,7 @@ export default function CreatorHero({
           <h1 className="m-0 font-display text-display-sm font-bold tracking-tight">{name}</h1>
           <Badge tone="success">Creator</Badge>
         </div>
+        <span className="-mt-1 text-meta text-slate">{`@${userName}`}</span>
         {bio ? <p className="m-0 max-w-160 text-base leading-relaxed text-body">{bio}</p> : null}
         <dl className="m-0 mt-1.5 flex flex-wrap gap-x-7 gap-y-2 text-sm">
           {stats.map((stat) => (

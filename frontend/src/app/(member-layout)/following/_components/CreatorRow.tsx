@@ -31,14 +31,15 @@ export default function CreatorRow({ creator, following, pending, onToggleFollow
 
   return (
     <li className={cn('flex flex-wrap items-start gap-4 border-b border-line px-6 py-5', following ? null : 'opacity-60')}>
-      <Avatar initials={initialsOf(creator.userName)} tone={toneForId(creator.creatorId)} size="2xl" />
+      <Avatar initials={initialsOf(creator.fullName)} tone={toneForId(creator.creatorId)} size="2xl" />
       <div className="flex min-w-0 flex-1 basis-80 flex-col gap-1.5">
         <Link
           href={routes.creator(creator.creatorId)}
           className="self-start text-body-lg font-bold text-ink no-underline hover:text-primary"
         >
-          {creator.userName}
+          {creator.fullName}
         </Link>
+        <span className="-mt-1 text-meta text-slate">{`@${creator.userName}`}</span>
         {creator.bio ? <p className="m-0 text-sm leading-normal text-body">{creator.bio}</p> : null}
         <div className="mt-1 flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-meta">
           <Badge tone={isLive ? 'success' : 'neutral'} size="md" dot>
@@ -57,7 +58,7 @@ export default function CreatorRow({ creator, following, pending, onToggleFollow
       <Button
         variant={following ? 'secondary' : 'dark'}
         aria-pressed={following}
-        aria-label={`${following ? 'Unfollow' : 'Follow'} ${creator.userName}`}
+        aria-label={`${following ? 'Unfollow' : 'Follow'} ${creator.fullName}`}
         disabled={pending}
         onClick={onToggleFollow}
         className="min-w-28 flex-none"

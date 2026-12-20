@@ -13,7 +13,6 @@ export const creatorCampaignSchema = z.object({
   currentAmount: moneySchema,
   deadline: dateTimeSchema.nullable(),
   daysLeft: z.number().nullable(),
-  creatorName: z.string(),
 });
 export type CreatorCampaignResponse = z.infer<typeof creatorCampaignSchema>;
 
