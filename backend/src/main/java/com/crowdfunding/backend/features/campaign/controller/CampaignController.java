@@ -10,6 +10,7 @@ import com.crowdfunding.backend.features.campaign.dto.response.EligibilityRespon
 import com.crowdfunding.backend.features.campaign.dto.response.GoalCreatedResponse;
 import com.crowdfunding.backend.features.campaign.dto.response.InvitationCandidateResponse;
 import com.crowdfunding.backend.features.campaign.dto.response.InvitationResponse;
+import com.crowdfunding.backend.features.campaign.dto.response.PendingInvitationResponse;
 import com.crowdfunding.backend.features.campaign.dto.response.StretchGoalResponse;
 import com.crowdfunding.backend.features.campaign.dto.response.TeamMemberResponse;
 import com.crowdfunding.backend.features.campaign.model.CampaignFilter;
@@ -111,6 +112,12 @@ public class CampaignController {
     public List<InvitationCandidateResponse> searchInvitees(@PathVariable int campaignId,
             @AuthenticationPrincipal AuthUser user, @RequestParam String q) {
         return campaignService.searchInvitees(campaignId, user, q);
+    }
+
+    @GetMapping("/api/campaigns/{campaignId}/invitations")
+    public List<PendingInvitationResponse> pendingInvitations(@PathVariable int campaignId,
+            @AuthenticationPrincipal AuthUser user) {
+        return campaignService.pendingInvitations(campaignId, user);
     }
 
     @PostMapping("/api/campaigns/{campaignId}/invitations/{memberId}")
