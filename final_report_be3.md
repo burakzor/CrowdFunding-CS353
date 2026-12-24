@@ -1,6 +1,7 @@
 # Final Report – BE3 sections (wallet, pledge, survey, fulfillment, analytics)
 
 > Draft for the final report. Section numbers follow the course guideline.
+> The complete group report, including the user manual with screenshots, is `report/group_8_final_report.docx`.
 > Items marked **[TODO]** must be completed or removed before submission.
 
 ## 3.1 Brief System Description – BE3 paragraph
@@ -26,6 +27,12 @@ Responsible for the backend of five features:
 - **Survey:** survey creation by the campaign team and answers by backers (constraint K3).
 - **Fulfillment:** shipments and delivery reports (constraint K5).
 - **Analytics:** creator reliability, the admin reports, and campaign and referral summaries.
+
+Also added to other parts of the backend, in agreement with the group:
+
+- **Administrator user management:** listing and searching users, changing account status, creating administrators, and ending the open sessions of blocked accounts.
+- **Shipping address rule:** a physical reward cannot be backed without a saved address.
+- **Pending team invitations:** the endpoint that lists a campaign's unanswered invitations to its owner.
 
 ## 3.3 Final E/R Diagram – changes in the BE3 part
 
@@ -79,7 +86,7 @@ One transaction performs these steps:
 
 1. Lock the campaign row (`FOR UPDATE`) so it cannot leave LIVE and pledges to it run one at a time. The design used `FOR SHARE`.
 2. Lock the tier row (`FOR UPDATE`) so two backers cannot take the last unit.
-3. Run the validation query: live campaign, shipping region, minimum amount plus shipping, remaining quantity, not owner or team member, no earlier pledge, sufficient balance.
+3. Run the validation query: live campaign, shipping region, saved address for a physical reward, minimum amount plus shipping, remaining quantity, not owner or team member, no earlier pledge, sufficient balance.
 4. Insert the pledge (trigger T1 runs here) and the referral.
 5. Move the amount from `balance` to `held_balance`.
 6. Unlock the stretch goals that were reached.
@@ -103,7 +110,7 @@ does not stop the others.
 
 ### Testing
 
-The BE3 features have 96 automated tests that run on PostgreSQL with the seed data, together with
+The BE3 features have 98 automated tests that run on PostgreSQL with the seed data, together with
 the real campaign feature. They cover each validation rule, trigger T1, constraint K3, parallel
 pledges, the admin reports, and the wallet balances after a campaign is collected or released.
 
@@ -365,63 +372,4 @@ WHERE member_id IN (SELECT backer_id
 
 ## 3.7 User Manual – BE3 pages
 
-**[TODO: take the screenshots after the frontend is connected to the API, and check that the steps match the final screens.]**
-
-### Backer
-
-**Add funds to the wallet** – *[Screenshot: wallet page]*
-1. Open Account → Wallet.
-2. Choose a preset or enter an amount under "Add funds" and confirm.
-3. The new balance is shown. Active holds are listed with the campaign and its deadline.
-
-**Back a campaign** – *[Screenshots: pledge page, a failed check, confirmation page]*
-1. Open a live campaign and select a reward tier.
-2. Choose a shipping region. Only regions the tier ships to can be used.
-3. Enter an amount that covers the minimum pledge plus shipping.
-4. Review the pledge checks. A failed check explains what to fix.
-5. Confirm. The amount is held in the wallet and the confirmation page opens.
-
-**Follow a pledge** – *[Screenshot: My pledges]*
-1. Open Account → Pledges and select a pledge.
-2. The status is Held, Collected or Released.
-3. Once the pledge is collected, the download links of its digital items are shown.
-
-**Answer a survey** – *[Screenshot: survey form]*
-1. Open a collected pledge that has a survey.
-2. Answer every question and submit. Answers can be changed until the due date.
-
-**Track a shipment and report a problem** – *[Screenshots: shipment panel, report form]*
-1. Open a collected pledge to see the carrier, tracking number and status.
-2. If there is a problem, describe it under "Problem with your reward?" and send it. A reward can be reported
-   once, after its estimated delivery date has passed or if it was lost or returned.
-3. A notification arrives when an administrator decides.
-
-### Creator and campaign team
-
-**Send a survey** – *[Screenshots: survey form, survey table, answers]*
-1. Open Account → Campaigns and select a funded campaign.
-2. Create a survey: title, reward tier, due date and questions with their answer types.
-3. The table shows how many backers have answered.
-
-**Ship rewards** – *[Screenshot: shipments table]*
-1. Create the shipments of the funded campaign.
-2. Enter the carrier and tracking number and mark a package as shipped.
-3. Mark it as delivered, lost or returned. Late shipments are highlighted.
-
-**View campaign results (owner only)** – *[Screenshot: payout tiles and campaign analytics]*
-1. Select a campaign to see its totals per tier and per day.
-2. For a funded campaign, the collected amount, platform fee and payout are shown.
-
-### Administrator
-
-**Handle delivery reports** – *[Screenshots: report list, report detail]*
-1. Open Delivery reports and filter by status.
-2. Open a report to see its description and shipment.
-3. Move it to In review, then resolve or reject it with an optional note. The backer is notified.
-
-**Review creator reliability** – *[Screenshot: delivery record table]*
-1. On the same page, see each creator's success rate, late delivery rate, confirmed reports and score.
-
-**View platform reports** – *[Screenshot: admin reports]* **[TODO: needs a frontend page.]**
-1. See the overall success rate, average pledge and late delivery rate.
-2. Choose a period to see the results per category, the top creators and the top referrers.
+See section 3.7 of `report/group_8_final_report.docx`. Its steps and screenshots were taken from the running application.
