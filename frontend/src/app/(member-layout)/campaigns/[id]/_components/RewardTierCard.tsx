@@ -10,6 +10,7 @@ import type { RewardTierView } from '../_lib/utils';
 interface RewardTierCardProps {
   campaignId: number;
   view: RewardTierView;
+  referrerId?: string | null;
 }
 
 function itemsLine(view: RewardTierView) {
@@ -19,9 +20,10 @@ function itemsLine(view: RewardTierView) {
 }
 
 /** One reward tier: price, contents, remaining / shipping / delivery / backers, and the select action. */
-export default function RewardTierCard({ campaignId, view }: RewardTierCardProps) {
+export default function RewardTierCard({ campaignId, view, referrerId }: RewardTierCardProps) {
   const { tier, available } = view;
   const highlighted = tier.popular && available;
+  const pledgeHref = `${routes.pledge(campaignId)}?tier=${tier.id}${referrerId ? `&ref=${encodeURIComponent(referrerId)}` : ''}`;
 
   return (
     <article
@@ -87,7 +89,7 @@ export default function RewardTierCard({ campaignId, view }: RewardTierCardProps
         </div>
       </dl>
       {available ? (
-        <ButtonLink key="select" href={`${routes.pledge(campaignId)}?tier=${tier.id}`} size="lg">
+        <ButtonLink key="select" href={pledgeHref} size="lg">
           Select this reward
         </ButtonLink>
       ) : (

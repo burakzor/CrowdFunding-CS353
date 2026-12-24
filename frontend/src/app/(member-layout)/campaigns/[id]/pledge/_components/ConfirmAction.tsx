@@ -1,3 +1,7 @@
+'use client';
+
+import { usePathname, useSearchParams } from 'next/navigation';
+
 import Button from '@/components/ui/Button';
 import ButtonLink from '@/components/ui/ButtonLink';
 import { routes } from '@/constants/routes';
@@ -19,9 +23,20 @@ const BLOCKED_LABEL: Record<Exclude<ConfirmState, 'ready' | 'signed-out'>, strin
 
 /** "Confirm pledge · $110.00", a disabled button while checks run or fail, or a log-in link. */
 export default function ConfirmAction({ state, total, onConfirm }: ConfirmActionProps) {
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+
   if (state === 'signed-out') {
+    const query = searchParams.toString();
+    const returnTo = query ? `${pathname}?${query}` : pathname;
     return (
-      <ButtonLink key="login" href={routes.login} variant="primary" size="xl" className="w-full">
+      <ButtonLink
+        key="login"
+        href={returnTo ? routes.loginWithReturn(returnTo) : routes.login}
+        variant="primary"
+        size="xl"
+        className="w-full"
+      >
         Log in to back this campaign
       </ButtonLink>
     );

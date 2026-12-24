@@ -261,7 +261,10 @@ export default function CampaignDraftEditor() {
             Create or sign in with a member account to draft reward tiers, stretch goals, and submit a campaign for review.
           </p>
         </div>
-        <ButtonLink href={routes.login} size="md">
+        <ButtonLink
+          href={routes.loginWithReturn(draftId !== null ? routes.editCampaign(draftId) : routes.startCampaign)}
+          size="md"
+        >
           Log in
         </ButtonLink>
       </Card>

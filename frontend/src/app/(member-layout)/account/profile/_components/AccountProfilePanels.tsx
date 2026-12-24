@@ -45,7 +45,7 @@ export default function AccountProfilePanels({ invitationsPanel }: AccountProfil
             Log in with your member account to edit your details, default shipping address, and creator bio.
           </p>
         </div>
-        <ButtonLink href={routes.login} size="md">
+        <ButtonLink href={routes.loginWithReturn(routes.profile)} size="md">
           Log in
         </ButtonLink>
       </Card>

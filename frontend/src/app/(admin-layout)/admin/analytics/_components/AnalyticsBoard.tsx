@@ -16,10 +16,38 @@ import { routes } from '@/constants/routes';
 import { formatCurrency, formatCurrencyCents, formatNumber } from '@/lib/format';
 
 import { useCategoryStats, useTopCreators, useTopReferrers } from '../_lib/hooks/usePlatformAnalytics';
-import type { AnalyticsPeriod } from '../_lib/schemas';
+import type { AnalyticsPeriod, CategoryStats } from '../_lib/schemas';
 import { formatNullableCurrency, formatNullablePercent } from '../_lib/utils';
 
 const ALL_TIME: AnalyticsPeriod = { from: '', to: '' };
+
+/** Places each subcategory directly under its true parent while preserving success-rate order within each level. */
+function orderCategoriesHierarchically(rows: CategoryStats[]): CategoryStats[] {
+  const parents = rows.filter((row) => row.parentName === null);
+  const childrenByParent = new Map<string, CategoryStats[]>();
+  const parentNames = new Set(parents.map((parent) => parent.categoryName));
+  const orphans: CategoryStats[] = [];
+
+  for (const row of rows) {
+    if (row.parentName === null) continue;
+    if (parentNames.has(row.parentName)) {
+      const bucket = childrenByParent.get(row.parentName) ?? [];
+      bucket.push(row);
+      childrenByParent.set(row.parentName, bucket);
+    } else {
+      orphans.push(row);
+    }
+  }
+
+  const ordered: CategoryStats[] = [];
+  for (const parent of parents) {
+    ordered.push(parent);
+    const children = childrenByParent.get(parent.categoryName);
+    if (children) ordered.push(...children);
+  }
+  ordered.push(...orphans);
+  return ordered;
+}
 
 /**
  * Period filter + category performance, top creators and top referrers tables.
@@ -110,12 +138,12 @@ export default function AnalyticsBoard() {
                   </tr>
                 </thead>
                 <tbody>
-                  {(categories.data ?? []).map((row) => (
+                  {orderCategoriesHierarchically(categories.data ?? []).map((row) => (
                     <tr key={row.categoryId}>
                       <TableCell>
                         <div className="flex items-center gap-2">
-                          <span className={row.parentName ? 'pl-3 text-body' : 'font-semibold text-ink'}>
-                            {row.categoryName}
+                          <span className={row.parentName ? 'pl-4 text-body' : 'font-semibold text-ink'}>
+                            {row.parentName ? `↳ ${row.categoryName}` : row.categoryName}
                           </span>
                           {row.parentName ? <Badge tone="neutral">{row.parentName}</Badge> : null}
                         </div>

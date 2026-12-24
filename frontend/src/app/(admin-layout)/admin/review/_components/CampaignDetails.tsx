@@ -25,7 +25,7 @@ export default function CampaignDetails({ campaign, decision }: CampaignDetailsP
       <div className="flex flex-wrap justify-between gap-2.5">
         <div className="flex flex-col gap-1">
           <h2 className="m-0 font-display text-title-sm font-bold">{campaign.title}</h2>
-          <span className="text-sm text-slate">{`by ${campaign.creator} · ${campaign.category} · submitted ${campaign.submittedOn}`}</span>
+          <span className="text-sm text-slate">{`by ${campaign.creator} · ${campaign.category} · ${campaign.submittedOn}`}</span>
         </div>
         <Badge tone={state.tone} size="md" className="self-start">
           {state.label}

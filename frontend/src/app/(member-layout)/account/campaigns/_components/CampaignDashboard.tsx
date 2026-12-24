@@ -5,6 +5,7 @@ import { useState } from 'react';
 import QueryErrorMessage from '@/components/features/QueryErrorMessage';
 import ButtonLink from '@/components/ui/ButtonLink';
 import { routes } from '@/constants/routes';
+import { useMe } from '@/hooks/useAuth';
 
 import { STATUSES_WITH_STATS } from '../_lib/constants';
 import { useMyCampaigns } from '../_lib/hooks/useCreatorDashboard';
@@ -15,6 +16,7 @@ import FundedCampaignPanels from './FundedCampaignPanels';
 
 /** Campaign list (GET /api/me/campaigns) on the left, the selected campaign's panels on the right. */
 export default function CampaignDashboard() {
+  const { data: me } = useMe();
   const { data: campaigns, isPending, isError, error, refetch } = useMyCampaigns();
   const [selectedId, setSelectedId] = useState<number | null>(null);
 
@@ -38,17 +40,22 @@ export default function CampaignDashboard() {
   }
 
   const selected = campaigns.find((c) => c.campaignId === selectedId) ?? campaigns[0];
+  const isOwner = me?.userId === selected.creatorId;
 
   return (
     <div className="flex flex-wrap items-start gap-6">
       <CampaignList campaigns={campaigns} selectedId={selected.campaignId} onSelect={(id) => setSelectedId(id)} />
       <div className="flex min-w-0 grow-999 basis-160 flex-col gap-5">
         <CampaignOverview campaign={selected} />
-        {STATUSES_WITH_STATS.includes(selected.status) ? (
+        {isOwner && STATUSES_WITH_STATS.includes(selected.status) ? (
           <CampaignPerformance key={`stats-${selected.campaignId}`} campaignId={selected.campaignId} />
         ) : null}
         {selected.status === 'SUCCESSFUL' ? (
-          <FundedCampaignPanels key={`funded-${selected.campaignId}`} campaignId={selected.campaignId} />
+          <FundedCampaignPanels
+            key={`funded-${selected.campaignId}`}
+            campaignId={selected.campaignId}
+            isOwner={isOwner}
+          />
         ) : null}
       </div>
     </div>
