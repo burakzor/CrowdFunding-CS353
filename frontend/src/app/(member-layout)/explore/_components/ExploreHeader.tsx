@@ -27,7 +27,7 @@ export default function ExploreHeader({ search, onSearchChange }: ExploreHeaderP
           <input
             type="search"
             aria-label="Search campaigns"
-            placeholder="Search campaigns, creators or keywords"
+            placeholder="Search campaigns by title or description"
             value={search}
             onChange={(event) => onSearchChange(event.target.value)}
             className="min-w-0 flex-1 border-0 bg-transparent text-ui text-ink outline-none nav:text-base"

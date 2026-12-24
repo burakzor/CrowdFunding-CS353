@@ -1,5 +1,6 @@
 'use client';
 
+import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 
 import ButtonLink from '@/components/ui/ButtonLink';
@@ -18,7 +19,9 @@ interface AdminAccessGateProps {
  * "Administrator access required" instead, and the children (and their admin API queries) never mount.
  */
 export default function AdminAccessGate({ description, children }: AdminAccessGateProps) {
+  const pathname = usePathname();
   const { data: me, isLoading } = useMe();
+  const loginHref = pathname ? routes.loginWithReturn(pathname) : routes.login;
 
   if (isLoading) {
     return (
@@ -35,7 +38,7 @@ export default function AdminAccessGate({ description, children }: AdminAccessGa
           <h2 className="m-0 font-display text-xl font-bold">Administrator access required</h2>
           <p className="m-0 text-sm text-slate">{description}</p>
         </div>
-        <ButtonLink href={routes.login} variant="dark">
+        <ButtonLink href={loginHref} variant="dark">
           Go to administrator login
         </ButtonLink>
       </Card>

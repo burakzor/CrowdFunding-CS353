@@ -1,11 +1,14 @@
 'use client';
 
+import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 
 import Card from '@/components/ui/Card';
+import { useMe } from '@/hooks/useAuth';
 import { useCampaignTiers } from '@/hooks/useCampaignResources';
 import { useRegions } from '@/hooks/useCatalog';
 import type { TierApiResponse } from '@/lib/campaigns/detail-api';
+import type { ShippingRegion } from '@/lib/catalog/schemas';
 import { formatShortDate } from '@/lib/campaigns/mappers';
 import { formatCurrency, formatNumber } from '@/lib/format';
 import type { RewardTierView } from '../_lib/utils';
@@ -14,6 +17,70 @@ import RewardTierCard from './RewardTierCard';
 interface RewardsPanelProps {
   campaignId: number;
   backBlockedReason?: string | null;
+}
+
+const EUROPE_COUNTRIES = new Set([
+  'austria',
+  'belgium',
+  'bulgaria',
+  'croatia',
+  'cyprus',
+  'czechia',
+  'czech republic',
+  'denmark',
+  'estonia',
+  'finland',
+  'france',
+  'germany',
+  'greece',
+  'hungary',
+  'ireland',
+  'italy',
+  'latvia',
+  'lithuania',
+  'luxembourg',
+  'malta',
+  'netherlands',
+  'norway',
+  'poland',
+  'portugal',
+  'romania',
+  'slovakia',
+  'slovenia',
+  'spain',
+  'sweden',
+  'switzerland',
+  'uk',
+  'united kingdom',
+]);
+
+const NORTH_AMERICA_COUNTRIES = new Set(['canada', 'mexico', 'united states', 'united states of america', 'us', 'usa']);
+
+/** Picks the shipping region matching the member's saved country, falling back to the first region. */
+function defaultRegionForCountry(regions: ShippingRegion[], country: string | null | undefined): number | null {
+  if (regions.length === 0) return null;
+  const normalized = country?.trim().toLowerCase();
+  if (!normalized) return regions[0].regionId;
+
+  const exact = regions.find(
+    (region) =>
+      region.name.toLowerCase() === normalized ||
+      (normalized === 'türkiye' && region.name.toLowerCase() === 'turkey') ||
+      (normalized === 'turkiye' && region.name.toLowerCase() === 'turkey'),
+  );
+  if (exact) return exact.regionId;
+
+  if (EUROPE_COUNTRIES.has(normalized)) {
+    const europe = regions.find((region) => region.name.toLowerCase() === 'europe');
+    if (europe) return europe.regionId;
+  }
+  if (NORTH_AMERICA_COUNTRIES.has(normalized)) {
+    const northAmerica = regions.find((region) => region.name.toLowerCase() === 'north america');
+    if (northAmerica) return northAmerica.regionId;
+  }
+
+  const rest = regions.find((region) => region.name.toLowerCase() === 'rest of world');
+  return rest?.regionId ?? regions[0].regionId;
 }
 
 function toRewardTierView(
@@ -73,11 +140,17 @@ function toRewardTierView(
 
 /** "Choose your reward": fetches `/api/regions` and `/api/campaigns/{id}/tiers?regionId=`. */
 export default function RewardsPanel({ campaignId, backBlockedReason }: RewardsPanelProps) {
+  const searchParams = useSearchParams();
+  const { data: me } = useMe();
   const { data: regions } = useRegions();
   const [selectedRegionId, setSelectedRegionId] = useState<number | null>(null);
 
+  const rawRef = searchParams.get('ref');
+  const referrerId = rawRef && /^\d+$/.test(rawRef) ? rawRef : null;
+
   const regionList = regions ?? [];
-  const activeRegionId = selectedRegionId ?? regionList[0]?.regionId ?? null;
+  const defaultRegionId = defaultRegionForCountry(regionList, me?.address?.country);
+  const activeRegionId = selectedRegionId ?? defaultRegionId;
   const activeRegionName = regionList.find((r) => r.regionId === activeRegionId)?.name ?? 'your region';
 
   const { data: tiers, isLoading, isError } = useCampaignTiers(campaignId, activeRegionId);
@@ -131,6 +204,7 @@ export default function RewardsPanel({ campaignId, backBlockedReason }: RewardsP
             key={tier.tierNo}
             campaignId={campaignId}
             view={toRewardTierView(tier, activeRegionName, backBlockedReason)}
+            referrerId={referrerId}
           />
         ))
       )}

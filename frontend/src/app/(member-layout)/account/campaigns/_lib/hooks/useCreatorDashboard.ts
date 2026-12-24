@@ -21,10 +21,11 @@ export function useMyCampaigns() {
   return useQuery({ queryKey: queryKeys.me.campaigns, queryFn: fetchMyCampaigns });
 }
 
-export function useCampaignAnalytics(campaignId: number) {
+export function useCampaignAnalytics(campaignId: number, enabled = true) {
   return useQuery({
     queryKey: queryKeys.analytics.campaign(campaignId),
     queryFn: () => fetchCampaignAnalytics(campaignId),
+    enabled,
   });
 }
 

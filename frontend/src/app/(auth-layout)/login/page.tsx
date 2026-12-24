@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { Suspense } from 'react';
 
 import AuthColumn from '../_components/AuthColumn';
 import AuthHeading from '../_components/AuthHeading';
@@ -19,7 +20,9 @@ export default function LoginPage() {
       </BrandPanel>
       <AuthColumn width="sm">
         <AuthHeading title="Log in">Choose your account type to continue.</AuthHeading>
-        <LoginForm />
+        <Suspense fallback={<div className="py-8 text-center text-sm text-slate">Loading sign-in form…</div>}>
+          <LoginForm />
+        </Suspense>
       </AuthColumn>
     </>
   );

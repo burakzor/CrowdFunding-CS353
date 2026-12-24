@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 
 import Button from '@/components/ui/Button';
@@ -19,12 +19,20 @@ import AdminNotice from './AdminNotice';
 import PasswordField from './PasswordField';
 import RoleTabs from './RoleTabs';
 
+function parseSafeReturnPath(raw: string | null): string | null {
+  if (!raw || !raw.startsWith('/') || raw.startsWith('//')) return null;
+  if (raw.startsWith(routes.login) || raw.startsWith(routes.register)) return null;
+  return raw;
+}
+
 /** Role tabs + credentials form wired to `POST /api/auth/login` with Zod validation. */
 export default function LoginForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const loginMutation = useLogin();
 
-  const [roleId, setRoleId] = useState<LoginRole>('member');
+  const returnTo = parseSafeReturnPath(searchParams.get('next'));
+  const [roleId, setRoleId] = useState<LoginRole>(returnTo?.startsWith('/admin') ? 'admin' : 'member');
   const [loginValue, setLoginValue] = useState('');
   const [password, setPassword] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -56,7 +64,11 @@ export default function LoginForm() {
     setFieldErrors({});
     loginMutation.mutate(parsed.data, {
       onSuccess: (user) => {
-        router.push(user.accountType === 'ADMIN' ? routes.adminReview : routes.explore);
+        if (user.accountType === 'ADMIN') {
+          router.push(returnTo ?? routes.adminReview);
+        } else {
+          router.push(returnTo && !returnTo.startsWith('/admin') ? returnTo : routes.explore);
+        }
       },
       onError: (error) => {
         if (AppError.is(error)) {

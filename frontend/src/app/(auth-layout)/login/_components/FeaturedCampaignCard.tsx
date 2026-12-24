@@ -1,20 +1,25 @@
+'use client';
+
+import { useQuery } from '@tanstack/react-query';
+
 import ProgressBar from '@/components/ui/ProgressBar';
+import { exploreCampaigns } from '@/lib/campaigns/api';
 import { formatCurrency } from '@/lib/format';
-import { findSampleCampaign } from '@/lib/sample-data/campaigns';
+import { queryKeys } from '@/lib/http/query-keys';
 
-import { FEATURED_CAMPAIGN_ID } from '../_lib/constants';
-
-/** Funded share shown on the card; floored so a campaign never looks further along than it is. */
-function fundedPercent(pledged: number, goal: number) {
-  return goal > 0 ? Math.floor((pledged / goal) * 100) : 0;
-}
-
-/** Translucent progress card at the bottom of the Log in brand panel. */
+/** Live featured campaign progress card at the bottom of the Log in brand panel. */
 export default function FeaturedCampaignCard() {
-  const campaign = findSampleCampaign(FEATURED_CAMPAIGN_ID);
+  const { data } = useQuery({
+    queryKey: queryKeys.campaigns.explore({ sort: 'MOST_FUNDED', page: 0, size: 1 }),
+    queryFn: () => exploreCampaigns({ sort: 'MOST_FUNDED', page: 0, size: 1 }),
+  });
+
+  const campaign = data?.items[0];
   if (!campaign) return null;
 
-  const percent = fundedPercent(campaign.pledged, campaign.goal);
+  const percent =
+    campaign.fundingGoal > 0 ? Math.floor((campaign.currentAmount / campaign.fundingGoal) * 100) : campaign.progressPct;
+  const days = campaign.daysLeft ?? 0;
 
   return (
     <div className="flex max-w-90 flex-col gap-3 rounded-2xl border border-surface/14 bg-surface/6 p-4.5">
@@ -24,7 +29,7 @@ export default function FeaturedCampaignCard() {
       </div>
       <ProgressBar value={percent} tone="bright" track="dark" label="Funding progress" />
       <span className="text-meta text-ink-muted">
-        {`${formatCurrency(campaign.pledged)} pledged · ${campaign.daysLeft} days to go`}
+        {`${formatCurrency(campaign.currentAmount)} pledged · ${days} ${days === 1 ? 'day' : 'days'} to go`}
       </span>
     </div>
   );

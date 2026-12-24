@@ -81,7 +81,7 @@ export default function DecisionPanel({
             </Button>
           </div>
           <span className="text-meta text-slate">
-            Approving sets the campaign live on its start date and notifies everyone who follows the creator.
+            Approving publishes the campaign live immediately and notifies everyone who follows the creator.
           </span>
         </div>
       )}

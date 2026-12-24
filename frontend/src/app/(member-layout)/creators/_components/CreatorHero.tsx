@@ -78,7 +78,7 @@ export default function CreatorHero({
         </Button>
         {toggle.error && isUnauthorized(toggle.error) ? (
           <span key="signed-out" className="text-meta text-slate">
-            <Link href={routes.login} className="font-semibold no-underline">
+            <Link href={routes.loginWithReturn(routes.creator(creatorId))} className="font-semibold no-underline">
               Log in
             </Link>
             <span> to follow creators</span>

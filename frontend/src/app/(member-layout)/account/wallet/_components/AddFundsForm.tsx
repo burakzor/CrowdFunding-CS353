@@ -53,7 +53,7 @@ export default function AddFundsForm() {
         <h2 className="m-0 font-display text-xl font-bold">Add funds</h2>
         <InlineMessage>
           <span>Log in to add funds to your wallet.</span>
-          <Link href={routes.login} className="font-semibold no-underline">
+          <Link href={routes.loginWithReturn(routes.wallet)} className="font-semibold no-underline">
             Log in
           </Link>
         </InlineMessage>

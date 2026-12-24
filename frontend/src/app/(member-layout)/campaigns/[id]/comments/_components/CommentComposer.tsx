@@ -13,8 +13,10 @@ import { createCommentSchema } from '../_lib/schemas';
 import type { CommentAuthor } from '../_lib/types';
 
 interface CommentComposerProps {
+  campaignId: number;
   team: CommentAuthor[];
   signedIn: boolean;
+  closedReason?: string | null;
   isSubmitting?: boolean;
   errorMessage?: string | null;
   onPost: (comment: { content: string; taggedMemberId: number | null }) => void;
@@ -22,8 +24,10 @@ interface CommentComposerProps {
 
 /** "Ask a question or leave a comment" box with Zod validation and optional team-member tag. */
 export default function CommentComposer({
+  campaignId,
   team,
   signedIn,
+  closedReason,
   isSubmitting,
   errorMessage,
   onPost,
@@ -32,11 +36,22 @@ export default function CommentComposer({
   const [taggedId, setTaggedId] = useState('');
   const [validationError, setValidationError] = useState<string | null>(null);
 
+  if (closedReason) {
+    return (
+      <div
+        role="status"
+        className="rounded-card border border-line bg-surface px-5 py-4 text-ui text-slate"
+      >
+        {closedReason}
+      </div>
+    );
+  }
+
   if (!signedIn) {
     return (
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-surface p-5">
         <span className="text-ui text-body">Log in to ask a question, reply, or tag a team member.</span>
-        <ButtonLink href={routes.login} size="md">
+        <ButtonLink href={routes.loginWithReturn(routes.campaignComments(campaignId))} size="md">
           Log in
         </ButtonLink>
       </div>

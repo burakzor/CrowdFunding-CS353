@@ -174,7 +174,12 @@ export default function CampaignDetailView({ campaignId }: CampaignDetailViewPro
         <CampaignHeader campaign={detail} status={campaign.status} />
 
         <div className="contents md:flex md:flex-wrap md:items-stretch md:gap-7">
-          <CampaignMedia tone={summary.tone} />
+          <CampaignMedia
+            tone={summary.tone}
+            title={summary.title}
+            category={campaign.category}
+            creatorName={campaign.creatorName}
+          />
           <FundingPanel
             campaign={detail}
             backBlockedReason={backBlockedReason}

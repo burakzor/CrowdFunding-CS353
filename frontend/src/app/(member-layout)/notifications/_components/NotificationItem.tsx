@@ -8,7 +8,7 @@ import { formatRelativeTime } from '@/lib/format';
 import { useDeleteNotification, useMarkNotificationRead } from '../_lib/hooks/useNotifications';
 import type { MemberNotification } from '../_lib/schemas';
 import type { NotificationKind } from '../_lib/types';
-import { presentNotification } from '../_lib/utils';
+import { formatNotificationMessage, presentNotification } from '../_lib/utils';
 import NotificationIcon from './NotificationIcon';
 
 interface NotificationItemProps {
@@ -48,7 +48,7 @@ export default function NotificationItem({ notification }: NotificationItemProps
           </time>
         </div>
         <strong className={cn('text-base', unread ? 'font-bold' : 'font-semibold')}>{campaignTitle}</strong>
-        <span className="text-sm leading-normal text-body">{message}</span>
+        <span className="text-sm leading-normal text-body">{formatNotificationMessage(message)}</span>
         <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1">
           <Link
             href={presentation.href(campaignId)}

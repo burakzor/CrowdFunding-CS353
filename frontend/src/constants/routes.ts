@@ -2,6 +2,7 @@
 export const routes = {
   home: '/',
   login: '/login',
+  loginWithReturn: (next: string) => `/login?next=${encodeURIComponent(next)}`,
   register: '/register',
   explore: '/explore',
   following: '/following',

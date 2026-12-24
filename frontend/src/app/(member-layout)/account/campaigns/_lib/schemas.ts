@@ -6,6 +6,7 @@ import { dateTimeSchema, localDateSchema, moneySchema } from '@/lib/http/schemas
 /** `CampaignResponse` from GET /api/me/campaigns. */
 export const myCampaignSchema = z.looseObject({
   campaignId: z.number(),
+  creatorId: z.number(),
   title: z.string(),
   description: z.string().nullable(),
   fundingGoal: moneySchema,

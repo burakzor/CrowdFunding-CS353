@@ -147,6 +147,13 @@ export default function CampaignCommentsView({ campaignId }: CampaignCommentsVie
     campaign.creatorId,
   );
 
+  let commentsClosedReason: string | null = null;
+  if (campaign.status === 'SUSPENDED') {
+    commentsClosedReason = 'Comments are closed because this campaign was suspended.';
+  } else if (campaign.status === 'DRAFT' || campaign.status === 'PENDING_REVIEW' || campaign.status === 'REJECTED') {
+    commentsClosedReason = 'Comments open once this campaign goes live.';
+  }
+
   function handlePost({ content, taggedMemberId }: { content: string; taggedMemberId: number | null }) {
     setMutationError(null);
     addMutation.mutate(
@@ -205,9 +212,11 @@ export default function CampaignCommentsView({ campaignId }: CampaignCommentsVie
       ) : (
         <div className="flex flex-wrap items-start gap-6">
           <CommentBoard
+            campaignId={campaign.campaignId}
             threads={threads}
             team={teamAuthors}
             signedIn={Boolean(me)}
+            commentsClosedReason={commentsClosedReason}
             isPosting={addMutation.isPending}
             errorMessage={mutationError}
             onPost={handlePost}

@@ -26,7 +26,7 @@ export default function AdminUsersWorkspace() {
             Sign in on the Administrator tab to manage users, create administrators, and maintain categories.
           </p>
         </div>
-        <ButtonLink href={routes.login} variant="dark">
+        <ButtonLink href={routes.loginWithReturn(routes.adminUsers)} variant="dark">
           Go to administrator login
         </ButtonLink>
       </Card>

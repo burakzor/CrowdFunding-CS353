@@ -29,6 +29,21 @@ export function presentNotification(type: string): NotificationPresentation {
   return type in PRESENTATION ? PRESENTATION[type as NotificationType] : FALLBACK;
 }
 
+const RAW_STATUS_MESSAGES: Record<string, string> = {
+  SUCCESSFUL: 'This campaign reached its funding goal and was funded.',
+  FAILED: 'This campaign ended without reaching its funding goal.',
+  SUSPENDED: 'This campaign was suspended by an administrator and held pledges were refunded.',
+  LIVE: 'This campaign is now live.',
+  REJECTED: 'This campaign was returned for revision before going live.',
+};
+
+/** Turns raw backend "Campaign status: <ENUM>" messages into readable sentences. */
+export function formatNotificationMessage(message: string): string {
+  const match = /^Campaign status:\s*([A-Z_]+)$/i.exec(message.trim());
+  if (!match) return message;
+  return RAW_STATUS_MESSAGES[match[1].toUpperCase()] ?? message;
+}
+
 const HOUR_MS = 3_600_000;
 
 /** When a reminder fires: `hoursBefore` hours before the campaign deadline (ISO string). */

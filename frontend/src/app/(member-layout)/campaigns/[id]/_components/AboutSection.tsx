@@ -1,5 +1,3 @@
-import ImagePlaceholder from '@/components/ui/ImagePlaceholder';
-
 import SectionHeading from './SectionHeading';
 
 interface AboutSectionProps {
@@ -7,7 +5,7 @@ interface AboutSectionProps {
   highlights: string[];
 }
 
-/** "About this project": story paragraphs, highlight chips and two product image placeholders. */
+/** "About this project": story paragraphs and category highlight chips. */
 export default function AboutSection({ paragraphs, highlights }: AboutSectionProps) {
   return (
     <section id="about" className="flex scroll-mt-20 flex-col gap-2.5 md:gap-4.5">
@@ -24,20 +22,6 @@ export default function AboutSection({ paragraphs, highlights }: AboutSectionPro
           </li>
         ))}
       </ul>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <ImagePlaceholder
-          tone="sage"
-          className="flex aspect-4/3 items-center justify-center rounded-tile text-meta text-tone-sage-text"
-        >
-          <span>Product photo</span>
-        </ImagePlaceholder>
-        <ImagePlaceholder
-          tone="sand"
-          className="flex aspect-4/3 items-center justify-center rounded-tile text-meta text-tone-sand-text"
-        >
-          <span>Exploded view</span>
-        </ImagePlaceholder>
-      </div>
     </section>
   );
 }
