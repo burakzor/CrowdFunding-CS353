@@ -9,6 +9,8 @@ import com.crowdfunding.backend.security.AuthUser;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import java.time.Duration;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -23,6 +25,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
+
+    private static final int REMEMBER_SECONDS = (int) Duration.ofDays(14).toSeconds();
 
     private final AuthService authService;
     private final UserService userService;
@@ -40,7 +44,7 @@ public class AuthController {
     public MeResponse register(@Valid @RequestBody RegisterRequest request,
                                HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
         AuthUser user = authService.register(request);
-        startSession(user, httpRequest, httpResponse);
+        startSession(user, httpRequest, httpResponse, false);
         return userService.getMe(user.userId());
     }
 
@@ -48,11 +52,12 @@ public class AuthController {
     public MeResponse login(@Valid @RequestBody LoginRequest request,
                             HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
         AuthUser user = authService.login(request);
-        startSession(user, httpRequest, httpResponse);
+        startSession(user, httpRequest, httpResponse, Boolean.TRUE.equals(request.rememberMe()));
         return userService.getMe(user.userId());
     }
 
-    private void startSession(AuthUser user, HttpServletRequest request, HttpServletResponse response) {
+    private void startSession(AuthUser user, HttpServletRequest request, HttpServletResponse response,
+                              boolean rememberMe) {
         // A new session id on login, so an id known before login cannot be reused (session fixation).
         if (request.getSession(false) != null) {
             request.changeSessionId();
@@ -61,5 +66,26 @@ public class AuthController {
         context.setAuthentication(user.toAuthentication());
         SecurityContextHolder.setContext(context);
         securityContextRepository.saveContext(context, request, response);
+        var session = request.getSession();
+        if (!rememberMe) {
+            session.setMaxInactiveInterval(request.getServletContext().getSessionTimeout() * 60);
+            return;
+        }
+        session.setMaxInactiveInterval(REMEMBER_SECONDS);
+        // Keep the container's session cookie attributes, including HttpOnly, Secure and SameSite.
+        String name = request.getServletContext().getSessionCookieConfig().getName();
+        String prefix = (name == null ? "JSESSIONID" : name) + "=";
+        var cookies = java.util.List.copyOf(response.getHeaders(HttpHeaders.SET_COOKIE));
+        for (int i = 0; i < cookies.size(); i++) {
+            String cookie = cookies.get(i);
+            if (cookie.startsWith(prefix)) {
+                cookie += "; Max-Age=" + REMEMBER_SECONDS;
+            }
+            if (i == 0) {
+                response.setHeader(HttpHeaders.SET_COOKIE, cookie);
+            } else {
+                response.addHeader(HttpHeaders.SET_COOKIE, cookie);
+            }
+        }
     }
 }

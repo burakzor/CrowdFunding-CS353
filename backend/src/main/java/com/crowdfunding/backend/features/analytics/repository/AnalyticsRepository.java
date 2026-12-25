@@ -191,7 +191,8 @@ public class AnalyticsRepository {
         return jdbc.queryForObject(sql, Map.of(), PLATFORM_MAPPER);
     }
 
-    // The period applies to the deadline of the campaigns and to the date of the pledges.
+    // Suspension notifications are written in the same transaction as the status change.
+    // A legacy suspension without a timestamp only contributes to unfiltered totals.
     public List<CategoryStats> findCategoryStats(LocalDate from, LocalDate to) {
         String sql = """
                 WITH RECURSIVE tree AS (
@@ -202,14 +203,22 @@ public class AnalyticsRepository {
                     FROM tree t
                     INNER JOIN Category child ON child.parent_category_id = t.category_id
                 ),
+                ended AS (
+                    SELECT c.category_id, c.status,
+                           CASE WHEN c.status = 'SUSPENDED' THEN
+                               (SELECT MIN(n.created_at) FROM Notification n
+                                WHERE n.campaign_id = c.campaign_id AND n.type = 'CAMPAIGN_SUSPENDED')
+                           ELSE c.deadline END AS ended_at
+                    FROM Campaign c
+                    WHERE c.status IN ('SUCCESSFUL', 'FAILED', 'SUSPENDED')
+                ),
                 campaign_stats AS (
                     SELECT t.root_id, COUNT(*) AS ended_campaigns,
                            COUNT(*) FILTER (WHERE c.status = 'SUCCESSFUL') AS successful_campaigns
                     FROM tree t
-                    INNER JOIN Campaign c ON c.category_id = t.category_id
-                    WHERE c.status IN ('SUCCESSFUL', 'FAILED', 'SUSPENDED')
-                      AND (CAST(:from AS DATE) IS NULL OR CAST(c.deadline AS DATE) >= :from)
-                      AND (CAST(:to AS DATE) IS NULL OR CAST(c.deadline AS DATE) <= :to)
+                    INNER JOIN ended c ON c.category_id = t.category_id
+                    WHERE (CAST(:from AS DATE) IS NULL OR CAST(c.ended_at AS DATE) >= :from)
+                      AND (CAST(:to AS DATE) IS NULL OR CAST(c.ended_at AS DATE) <= :to)
                     GROUP BY t.root_id
                 ),
                 pledge_stats AS (
@@ -329,7 +338,11 @@ public class AnalyticsRepository {
                        COALESCE(SUM(ROUND(p.amount * :referralRate, 2))
                                 FILTER (WHERE r.status = 'CREDITED'), 0) AS earned_credit,
                        COALESCE(SUM(ROUND(p.amount * :referralRate, 2))
-                                FILTER (WHERE r.status = 'CONFIRMED' AND p.status = 'HELD'), 0) AS pending_credit
+                                FILTER (WHERE r.status = 'CONFIRMED' AND p.status = 'HELD'
+                                    AND c.creator_id <> r.referrer_id
+                                    AND NOT EXISTS (SELECT 1 FROM TeamMember tm
+                                                    WHERE tm.campaign_id = r.campaign_id
+                                                      AND tm.member_id = r.referrer_id)), 0) AS pending_credit
                 FROM Referral r
                 INNER JOIN Pledge p ON p.backer_id = r.backer_id AND p.campaign_id = r.campaign_id
                 INNER JOIN Campaign c ON c.campaign_id = r.campaign_id

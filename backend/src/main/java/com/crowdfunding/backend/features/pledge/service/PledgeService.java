@@ -53,8 +53,8 @@ public class PledgeService {
 
     /** RF1: the member behind a referral link. */
     @Transactional(readOnly = true)
-    public ReferrerResponse getReferrer(int backerId, int referrerId) {
-        return pledgeRepository.findReferrer(backerId, referrerId)
+    public ReferrerResponse getReferrer(int backerId, int referrerId, Integer campaignId) {
+        return pledgeRepository.findReferrer(backerId, referrerId, campaignId)
                 .map(r -> new ReferrerResponse(r.referrerId(), r.referrerName()))
                 .orElseThrow(() -> new NotFoundException("REFERRER_NOT_FOUND", "This referral link is not valid"));
     }
@@ -83,6 +83,7 @@ public class PledgeService {
 
         pledgeRepository.lockCampaignForPledge(campaignId);
         pledgeRepository.lockTier(campaignId, tierNo);
+        pledgeRepository.lockAddress(backerId);
         PledgeValidation validation = validate(backerId, campaignId, tierNo, request.regionId(), amount);
         for (PledgeRule rule : PledgeRule.values()) {
             if (!rule.passes(validation)) {
@@ -97,7 +98,7 @@ public class PledgeService {
             throw ruleBroken(PledgeRule.ALREADY_PLEDGED);
         }
         if (request.referrerId() != null) {
-            pledgeRepository.findReferrer(backerId, request.referrerId())
+            pledgeRepository.findReferrer(backerId, request.referrerId(), campaignId)
                     .ifPresent(r -> pledgeRepository.insertReferral(backerId, campaignId, r.referrerId()));
         }
         walletService.hold(backerId, amount);

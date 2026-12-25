@@ -5,6 +5,7 @@ import com.crowdfunding.backend.features.pledge.model.Pledge;
 import com.crowdfunding.backend.features.pledge.model.PledgeDownload;
 import com.crowdfunding.backend.features.pledge.model.PledgeValidation;
 import com.crowdfunding.backend.features.pledge.model.Referrer;
+import com.crowdfunding.backend.features.pledge.model.ShippingDestination;
 import com.crowdfunding.backend.features.pledge.model.ShippingOption;
 import com.crowdfunding.backend.features.pledge.model.UnlockedGoal;
 import java.math.BigDecimal;
@@ -27,7 +28,8 @@ public class PledgeRepository {
 
     private static final RowMapper<PledgeValidation> VALIDATION_MAPPER = (rs, rowNum) -> new PledgeValidation(
             rs.getBoolean("campaign_is_live"),
-            rs.getBoolean("tier_ships_to_region"),
+            rs.getBoolean("tier_ships_to_region") && (rs.getString("shipping_country") == null
+                    || ShippingDestination.matches(rs.getString("shipping_country"), rs.getString("region_name"))),
             rs.getBoolean("has_address_if_physical"),
             rs.getBoolean("amount_covers_min_plus_shipping"),
             rs.getBoolean("tier_not_sold_out"),
@@ -126,7 +128,7 @@ public class PledgeRepository {
      * S3. The join with ShippingRegion is an addition: a tier with only digital
      * items would otherwise pass with a region that does not exist.
      * has_address_if_physical is an addition too: the shipment copies the backer's address.
-     * chk_backer_address makes one column enough to check.
+     * Digital tiers have no shipping country. A missing physical address fails its own check.
      * No row: the campaign, tier or region does not exist.
      */
     public Optional<PledgeValidation> validate(int backerId, int campaignId, int tierNo, int regionId,
@@ -142,13 +144,9 @@ public class PledgeRepository {
                                                   WHERE s.item_id = inc.item_id
                                                     AND s.region_id = :regionId))
                         AS tier_ships_to_region,
-                    (NOT EXISTS (SELECT 1
-                                 FROM Includes inc
-                                 INNER JOIN PhysicalItem pi ON pi.item_id = inc.item_id
-                                 WHERE inc.campaign_id = :campaignId AND inc.tier_no = :tierNo)
-                        OR EXISTS (SELECT 1 FROM Backer b
-                                   WHERE b.user_id = :backerId AND b.street IS NOT NULL))
-                        AS has_address_if_physical,
+                    r.region_name,
+                    CASE WHEN physical.required THEN b.country END AS shipping_country,
+                    (NOT physical.required OR b.street IS NOT NULL) AS has_address_if_physical,
                     :amount >= t.min_amount
                         + COALESCE((SELECT SUM(s.cost * inc.quantity)
                                     FROM Includes inc
@@ -174,24 +172,44 @@ public class PledgeRepository {
                 INNER JOIN RewardTier t ON t.campaign_id = c.campaign_id AND t.tier_no = :tierNo
                 INNER JOIN ShippingRegion r ON r.region_id = :regionId
                 INNER JOIN Wallet w ON w.member_id = :backerId
+                INNER JOIN Backer b ON b.user_id = :backerId
+                CROSS JOIN (SELECT EXISTS (
+                    SELECT 1 FROM Includes inc
+                    INNER JOIN PhysicalItem pi ON pi.item_id = inc.item_id
+                    WHERE inc.campaign_id = :campaignId AND inc.tier_no = :tierNo
+                ) AS required) physical
                 WHERE c.campaign_id = :campaignId
                 """;
         return jdbc.query(sql, Map.of("backerId", backerId, "campaignId", campaignId, "tierNo", tierNo,
                 "regionId", regionId, "amount", amount), VALIDATION_MAPPER).stream().findFirst();
     }
 
+    // Hold the address stable until the new pledge is visible to address updates.
+    public void lockAddress(int backerId) {
+        String sql = """
+                SELECT user_id FROM Backer WHERE user_id = :backerId FOR SHARE
+                """;
+        jdbc.queryForList(sql, Map.of("backerId", backerId), Integer.class);
+    }
+
     // RF1. No row: the pledge continues without a referral.
-    public Optional<Referrer> findReferrer(int backerId, int referrerId) {
+    public Optional<Referrer> findReferrer(int backerId, int referrerId, Integer campaignId) {
         String sql = """
                 SELECT m.user_id AS referrer_id, u.user_name AS referrer_name
                 FROM Member m
                 INNER JOIN Users u ON u.user_id = m.user_id
                 WHERE m.user_id = :referrerId
                   AND m.user_id <> :backerId
+                  AND (CAST(:campaignId AS INT) IS NULL OR EXISTS (
+                      SELECT 1 FROM Campaign c
+                      WHERE c.campaign_id = :campaignId AND c.creator_id <> m.user_id
+                        AND NOT EXISTS (SELECT 1 FROM TeamMember tm
+                                        WHERE tm.campaign_id = c.campaign_id AND tm.member_id = m.user_id)))
                   AND u.account_status = 'ACTIVE'
                 """;
-        return jdbc.query(sql, Map.of("backerId", backerId, "referrerId", referrerId), REFERRER_MAPPER)
-                .stream().findFirst();
+        var params = new MapSqlParameterSource("backerId", backerId)
+                .addValue("referrerId", referrerId).addValue("campaignId", campaignId);
+        return jdbc.query(sql, params, REFERRER_MAPPER).stream().findFirst();
     }
 
     // P2 step 0a: the campaign cannot leave LIVE until the pledge commits. The report uses FOR SHARE, but
@@ -368,8 +386,13 @@ public class PledgeRepository {
     // DL3 step 8.
     public void markReferralsCredited(int campaignId) {
         String sql = """
-                UPDATE Referral SET status = 'CREDITED'
-                WHERE campaign_id = :campaignId AND status = 'CONFIRMED'
+                UPDATE Referral r SET status = 'CREDITED'
+                FROM Campaign c, Pledge p
+                WHERE r.campaign_id = :campaignId AND r.status = 'CONFIRMED'
+                  AND c.campaign_id = r.campaign_id AND c.creator_id <> r.referrer_id
+                  AND p.campaign_id = r.campaign_id AND p.backer_id = r.backer_id AND p.status = 'HELD'
+                  AND NOT EXISTS (SELECT 1 FROM TeamMember tm
+                                  WHERE tm.campaign_id = r.campaign_id AND tm.member_id = r.referrer_id)
                 """;
         jdbc.update(sql, Map.of("campaignId", campaignId));
     }

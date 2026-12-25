@@ -1,8 +1,12 @@
 package com.crowdfunding.backend.security;
 
+import com.crowdfunding.backend.common.exception.ForbiddenException;
 import com.crowdfunding.backend.config.PlatformProperties;
+import java.util.ArrayList;
 import com.crowdfunding.backend.features.user.service.UserService;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -22,6 +26,7 @@ import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import org.springframework.web.servlet.HandlerExceptionResolver;
 
 /**
  * Session-cookie login. The login endpoint (features/user) checks the password,
@@ -32,7 +37,9 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 public class SecurityConfig {
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http, UserService userService) throws Exception {
+    public SecurityFilterChain securityFilterChain(
+            HttpSecurity http, UserService userService,
+            @Qualifier("handlerExceptionResolver") HandlerExceptionResolver resolver) throws Exception {
         http
                 // The session cookie is SameSite=Lax, which is enough for this project.
                 .csrf(AbstractHttpConfigurer::disable)
@@ -46,15 +53,17 @@ public class SecurityConfig {
                         .logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT)))
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED))
-                        .accessDeniedHandler((request, response, ex) ->
-                                response.setStatus(HttpStatus.FORBIDDEN.value())))
+                        .accessDeniedHandler((request, response, ex) -> resolver.resolveException(
+                                request, response, null, new ForbiddenException(
+                                        "FORBIDDEN", "You do not have access to this resource"))))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/error").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/register").permitAll()
                         // Public browsing. Pages only an owner may see go under /api/me/**.
                         .requestMatchers(HttpMethod.GET,
                                 "/api/campaigns/**", "/api/categories/**",
-                                "/api/creators/**", "/api/regions/**").permitAll()
+                                "/api/creators/**", "/api/regions/**",
+                                "/api/pledges/shipping-options").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         // Admins need it too, so the frontend knows who is logged in.
                         .requestMatchers(HttpMethod.GET, "/api/me").authenticated()
@@ -75,9 +84,12 @@ public class SecurityConfig {
     }
 
     @Bean
-    public CorsConfigurationSource corsConfigurationSource(PlatformProperties properties) {
+    public CorsConfigurationSource corsConfigurationSource(
+            PlatformProperties properties, @Value("${app.extra-allowed-origins:}") List<String> extraOrigins) {
         CorsConfiguration cors = new CorsConfiguration();
-        cors.setAllowedOrigins(List.of(properties.frontendUrl()));
+        List<String> origins = new ArrayList<>(extraOrigins);
+        origins.add(properties.frontendUrl());
+        cors.setAllowedOrigins(origins);
         cors.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         cors.setAllowedHeaders(List.of("*"));
         cors.setAllowCredentials(true);

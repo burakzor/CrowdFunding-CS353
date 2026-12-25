@@ -172,13 +172,16 @@ class FulfillmentFeatureTests {
     }
 
     @Test
-    void keepsTheEarlierNoteWhenNoNewOneIsGiven() throws Exception {
+    void requiresANewNoteForEachFinalDecision() throws Exception {
         handle("IN_REVIEW");
         int reportId = jdbc.queryForObject("SELECT report_id FROM DeliveryReport WHERE backer_id = 6",
                 Map.of(), Integer.class);
-        send(patch("/api/admin/delivery-reports/" + reportId), admin(), "{\"status\": \"RESOLVED\"}")
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.resolutionNote").value("Resent."));
+        for (String body : new String[]{"{\"status\":\"RESOLVED\"}", "{\"status\":\"REJECTED\",\"resolutionNote\":\"   \"}"}) {
+            send(patch("/api/admin/delivery-reports/" + reportId), admin(), body)
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("RESOLUTION_NOTE_REQUIRED"));
+        }
+        assertThat(notifications()).isZero();
     }
 
     @Test
