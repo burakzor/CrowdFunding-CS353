@@ -104,7 +104,7 @@ public class CampaignRepository {
                 WHERE (:category = 0 OR l.category_id IN (SELECT category_id FROM selected))
                   AND l.progress_pct BETWEEN :min AND :max
                   AND l.days_left <= :days
-                  AND (l.title ILIKE '%' || :q || '%' OR l.description ILIKE '%' || :q || '%')
+                  AND (STRPOS(LOWER(l.title), LOWER(:q)) > 0 OR STRPOS(LOWER(l.description), LOWER(:q)) > 0)
                 ORDER BY CASE WHEN :sort = 'NEWEST' THEN l.start_date END DESC,
                          CASE WHEN :sort = 'ENDING_SOON' THEN l.deadline END,
                          CASE WHEN :sort = 'MOST_FUNDED' THEN l.progress_pct END DESC,
@@ -123,7 +123,7 @@ public class CampaignRepository {
                 WHERE (:category = 0 OR l.category_id IN (SELECT category_id FROM selected))
                   AND l.progress_pct BETWEEN :min AND :max
                   AND l.days_left <= :days
-                  AND (l.title ILIKE '%' || :q || '%' OR l.description ILIKE '%' || :q || '%')
+                  AND (STRPOS(LOWER(l.title), LOWER(:q)) > 0 OR STRPOS(LOWER(l.description), LOWER(:q)) > 0)
                 """, params, Long.class);
         return PageResponse.of(rows, filter.page(), filter.size(), total);
     }
@@ -193,29 +193,38 @@ public class CampaignRepository {
                     RETURNING campaign_id
                     """, params, Integer.class);
         }
-        jdbc.update("""
+        int updated = jdbc.update("""
                 UPDATE Campaign
                 SET title = :title, description = :description, category_id = :categoryId,
                     funding_goal = :goal, deadline = :deadline, status = 'DRAFT',
                     decision = NULL, admin_id = NULL, review_date = NULL, reason = NULL
                 WHERE campaign_id = :campaignId
+                  AND NOT EXISTS (SELECT 1 FROM StretchGoal
+                                  WHERE campaign_id = :campaignId AND target_amount <= :goal)
                 """, params);
+        if (updated == 0) {
+            throw new ConflictException("INVALID_FUNDING_GOAL",
+                    "Funding goal must stay below every stretch goal. Remove or raise the stretch goals first");
+        }
         return campaignId;
     }
 
-    // K1. Review requires a valid funding window and at least one reward tier.
+    // K1. Review requires a valid funding window and at least one reward tier. The upper limit is
+    // exactly 60 * 24 hours because chk_campaign_duration checks the same on approval.
     public void submit(int campaignId) {
         int updated = jdbc.update("""
                 UPDATE Campaign
                 SET status = 'PENDING_REVIEW', decision = NULL, admin_id = NULL, review_date = NULL, reason = NULL
                 WHERE campaign_id = :campaignId
-                  AND deadline > CURRENT_TIMESTAMP AND deadline <= CURRENT_TIMESTAMP + INTERVAL '60 days'
+                  AND deadline >= CURRENT_TIMESTAMP + INTERVAL '1 day'
+                  AND deadline <= CURRENT_TIMESTAMP + INTERVAL '60 days'
                   AND EXISTS (SELECT 1 FROM RewardTier WHERE campaign_id = :campaignId)
                   AND NOT EXISTS (SELECT 1 FROM StretchGoal
                                   WHERE campaign_id = :campaignId AND target_amount <= funding_goal)
                 """, Map.of("campaignId", campaignId));
         if (updated == 0) {
-            throw new ConflictException("CAMPAIGN_NOT_READY", "Check deadline, tiers and stretch goals");
+            throw new ConflictException("CAMPAIGN_NOT_READY",
+                    "The deadline must be 1 to 60 days away and stretch goals must exceed the funding goal");
         }
     }
 
@@ -288,6 +297,12 @@ public class CampaignRepository {
                 """, Map.of("memberId", memberId), Integer.class).isEmpty();
     }
 
+    public boolean hasPledge(int campaignId, int memberId) {
+        return jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM Pledge WHERE campaign_id = :campaignId AND backer_id = :memberId)
+                """, Map.of("campaignId", campaignId, "memberId", memberId), Boolean.class);
+    }
+
     public InvitationResponse invite(int campaignId, int memberId, String role) {
         return jdbc.query("""
                 WITH invitation AS (
@@ -308,11 +323,14 @@ public class CampaignRepository {
     }
 
     // Expose the title only to the invitee without granting access to draft details.
+    // An invitation cannot be accepted after pledging, so both lists leave those out.
     public List<InvitationResponse> invitations(int memberId) {
         return jdbc.query("""
                 SELECT i.campaign_id, c.title, i.member_id, i.role, i.status
                 FROM TeamInvitation i JOIN Campaign c USING (campaign_id)
                 WHERE i.member_id = :memberId AND i.status = 'PENDING'
+                  AND NOT EXISTS (SELECT 1 FROM Pledge p
+                                  WHERE p.campaign_id = i.campaign_id AND p.backer_id = i.member_id)
                 ORDER BY i.invited_at DESC, i.campaign_id
                 """, Map.of("memberId", memberId), INVITATION_MAPPER);
     }
@@ -322,6 +340,8 @@ public class CampaignRepository {
                 SELECT i.member_id, u.user_name, u.full_name, i.role, i.invited_at
                 FROM TeamInvitation i JOIN Users u ON u.user_id = i.member_id
                 WHERE i.campaign_id = :campaignId AND i.status = 'PENDING'
+                  AND NOT EXISTS (SELECT 1 FROM Pledge p
+                                  WHERE p.campaign_id = i.campaign_id AND p.backer_id = i.member_id)
                 ORDER BY i.invited_at DESC, i.member_id
                 """, Map.of("campaignId", campaignId), PENDING_INVITATION_MAPPER);
     }

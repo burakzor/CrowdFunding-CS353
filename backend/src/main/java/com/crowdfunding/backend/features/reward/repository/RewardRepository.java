@@ -238,6 +238,24 @@ public class RewardRepository {
         }
     }
 
+    // Campaign deadlines are entered as whole UTC days, so the delivery must be on a later day.
+    public void requireDeliveryAfterDeadline(int campaignId) {
+        boolean tooEarly = jdbc.queryForObject("""
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM Campaign c
+                    JOIN Includes i ON i.campaign_id = c.campaign_id
+                    JOIN Ships s ON s.item_id = i.item_id
+                    WHERE c.campaign_id = :campaignId
+                      AND s.estimated_delivery_date <= CAST(c.deadline AT TIME ZONE 'UTC' AS date)
+                )
+                """, Map.of("campaignId", campaignId), Boolean.class);
+        if (tooEarly) {
+            throw new ConflictException("DELIVERY_BEFORE_DEADLINE",
+                    "Every estimated delivery date must be after the campaign deadline");
+        }
+    }
+
     // The campaign row is locked in requireEditor before numbering tiers.
     public int save(int campaignId, Integer tierNo, TierRequest tier) {
         var params = new MapSqlParameterSource()

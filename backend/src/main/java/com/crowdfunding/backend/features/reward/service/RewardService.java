@@ -11,6 +11,7 @@ import com.crowdfunding.backend.features.reward.dto.response.RegionResponse;
 import com.crowdfunding.backend.features.reward.dto.response.TierResponse;
 import com.crowdfunding.backend.features.reward.repository.RewardRepository;
 import com.crowdfunding.backend.security.AuthUser;
+import java.net.URI;
 import java.util.List;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
@@ -76,6 +77,11 @@ public class RewardService {
             throw new BadRequestException("INVALID_REWARD_ITEM",
                     "Supply a digital link or physical weight and shipping options");
         }
+        // Backers open this link from their pledges, so javascript: and data: must never be stored.
+        if (digital && !isWebAddress(link)) {
+            throw new BadRequestException("INVALID_DOWNLOAD_LINK",
+                    "Enter a full http:// or https:// address without spaces");
+        }
         ItemRequest normalized = new ItemRequest(item.name(), blankToNull(item.description()),
                 item.weight(), link, item.shipping());
         try {
@@ -111,6 +117,16 @@ public class RewardService {
     public List<DestinationResponse> destinations(int campaignId, AuthUser user, int tierNo) {
         campaignService.readable(campaignId, user);
         return rewardRepository.destinations(campaignId, tierNo);
+    }
+
+    private static boolean isWebAddress(String link) {
+        try {
+            URI uri = URI.create(link);
+            return uri.getHost() != null
+                    && ("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()));
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
     }
 
     private static String blankToNull(String value) {

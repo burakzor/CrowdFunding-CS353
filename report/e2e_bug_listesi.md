@@ -43,7 +43,7 @@
 - **[BUG-07] 60 gün / 0 gün (bugün) kampanya süresi off-by-one çelişkisi** *(Ortak — BE kısmı)*
   - **Yer:** `CampaignRepository.java:213`, `CampaignRequest.java`
   - **Sorun:** Tam 60 gün (`bugün + 60g`) `CURRENT_TIMESTAMP + INTERVAL '60 days'` nedeniyle reddedilirken, bugün (`0 gün`) bitişli kampanya `POST /submit` ile `204` geçiyor.
-  - **Çözüm:** Minimum (örn. en az 1 gün / 24 saat) ve maksimum (60 takvim günü) süre kuralı `create`/`update`/`submit` ve frontend ile tek semantikte eşitlenmeli.
+  - **Çözüm:** `submit` en az 24 saat, en fazla 60×24 saat kabul eder. Üst sınır takvim gününe gevşetilmez: `chk_campaign_duration` (`03_campaign.sql:24`) onay anında aynı 60×24 saati kontrol ediyor. Frontend buna göre 1–59 gün seçtirir (Talha kısmı).
 
 #### Medium (3)
 - **[BUG-16] Explore aramasında kaçışsız `ILIKE` joker karakterleri (`%`, `_`)** — `CampaignRepository.java:108,126`: `?q=%25` veya `_` tüm kampanyaları döndürüyor (`STRPOS(LOWER(...), LOWER(:q)) > 0` kullanılmalı).
@@ -117,7 +117,7 @@
 - **[BUG-03] Admin oturumunda üye navigasyonu & detay/profil korumaları** *(Ortak — Talha kısmı)* — `AccountAvatarLink.tsx:78-112`, `PrimaryNav.tsx`, `MobileTabBar.tsx:39-70`, `CampaignDetailView.tsx:52,128-140`, `AccountProfilePanels.tsx`: `ADMIN` için üye linklerini ve "Back this campaign" aksiyonunu gizle/engelle.
 - **[BUG-04] Logout / hesap değişiminde eksik TanStack Query cache temizliği** — `hooks/useAuth.ts:24-59`: `useLogout` (ve `useLogin`/`useRegister`) içinde `queryClient.clear()` ile önceki kullanıcının tüm önbelleğini sil.
 - **[BUG-06] `/start-campaign?id=<id>` salt-okunur ve sahiplik kilidi** — `CampaignDraftEditor.tsx:99,179,223-233,251-329`, `TeamSection.tsx:50`: sahip/`MANAGER` yetki kapısı, `locked` durumunu `SubmitPanel` ve `DraftHeader`'a taşıma, `usePendingInvitations` yalnızca sahip için aktif.
-- **[BUG-07] 60 gün / 0 gün süre çelişkisi** *(Ortak — Talha)* — `start-campaign/_lib/utils.ts:12-26`, `schemas.ts:35-48`: yeşil banner ve Zod doğrulamasını 1–60 gün aralığında backend ile eşitle.
+- **[BUG-07] 60 gün / 0 gün süre çelişkisi** *(Ortak — Talha)* — `start-campaign/_lib/utils.ts:12-26`, `schemas.ts:35-48`: banner, kontrol listesi ve Zod doğrulaması **1–59 gün** kabul etsin (bugün + 1 ile bugün + 59 arası); `BasicsSection.tsx:117` ("Up to 60 days from today") ve `CampaignDraftEditor.tsx:104` metinleri de güncellensin. Bitiş saati gün sonu gönderildiği için 60. gün, backend'in 60×24 saat sınırını aşıyor.
 - **[BUG-14] `< 900px` mobil/tablet'te `Log out`, `Log in` ve `Start a campaign` yokluğu** — `MemberHeader.tsx`, `AccountAvatarLink.tsx:36,58`, `MobileTabBar.tsx:17-27`, `AccountProfilePanels.tsx`: mobilde erişilebilir giriş/çıkış ve kampanya başlatma bağlantıları ekle.
 - **[BUG-15] `768px–899px` tablet navigasyon ölü bölgesi** *(Talha kısmı)* — `MemberHeaderSlot.tsx:17`, `CampaignMobileHeader.tsx`, `MobileTabBar.tsx:39`: kırılma noktalarını tek eşikte (`nav:` / `900px` veya `md:` / `768px`) birleştir *(Ege `PledgeMobileHeader.tsx`'i aynı eşiğe çeker)*.
 - **[BUG-53] `/start-campaign` kaydedilmemiş değişiklikleri kaydetmeden incelemeye gönderiyor** *(Yeni)* — `CampaignDraftEditor.tsx:161-178`: `handleSubmit()` öncesinde kirli (unsaved) Step 1 değişikliklerini `PUT` ile kaydet veya kaydetmeye zorla.

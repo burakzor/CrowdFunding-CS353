@@ -139,6 +139,7 @@ public class CampaignService {
     public void submit(int campaignId, int userId) {
         requireEditor(campaignId, userId);
         rewardRepository.requireDeliverableTiers(campaignId, null, null);
+        rewardRepository.requireDeliveryAfterDeadline(campaignId);
         campaignRepository.submit(campaignId);
     }
 
@@ -208,20 +209,31 @@ public class CampaignService {
         return campaignRepository.pendingInvitations(campaignId);
     }
 
-    private void requireInvitationOwner(int campaignId, int userId, boolean lock) {
-        if (campaignRepository.access(campaignId, userId, lock).owner() != userId) {
+    private CampaignAccess requireInvitationOwner(int campaignId, int userId, boolean lock) {
+        var access = campaignRepository.access(campaignId, userId, lock);
+        if (access.owner() != userId) {
             throw new ForbiddenException("CAMPAIGN_OWNER_REQUIRED", "Only the creator can manage invitations");
+        }
+        return access;
+    }
+
+    private static void requireOpenTeam(CampaignAccess access) {
+        if (Set.of("SUCCESSFUL", "FAILED", "SUSPENDED").contains(access.status())) {
+            throw new ConflictException("CAMPAIGN_NOT_EDITABLE", "The campaign is over, so nobody can join its team");
         }
     }
 
     @Transactional
     public InvitationResponse invite(int campaignId, int userId, int memberId, String role) {
-        requireInvitationOwner(campaignId, userId, true);
+        requireOpenTeam(requireInvitationOwner(campaignId, userId, true));
         if (!campaignRepository.activeMemberExists(memberId)) {
             throw new NotFoundException("MEMBER_NOT_FOUND", "Member not found");
         }
         if (memberId == userId || !TEAM_ROLES.contains(role)) {
             throw new BadRequestException("INVALID_TEAM_INVITATION", "Invalid member or role");
+        }
+        if (campaignRepository.hasPledge(campaignId, memberId)) {
+            throw new ConflictException("BACKER_ON_TEAM", "Backers cannot join their campaign team");
         }
         var invitation = campaignRepository.invite(campaignId, memberId, role);
         notificationService.notify(memberId, campaignId, NotificationType.ADDED_TO_TEAM,
@@ -236,7 +248,10 @@ public class CampaignService {
 
     @Transactional
     public void respond(int campaignId, int memberId, boolean accept) {
-        campaignRepository.access(campaignId, memberId, true);
+        var access = campaignRepository.access(campaignId, memberId, true);
+        if (accept) {
+            requireOpenTeam(access);
+        }
         campaignRepository.respond(campaignId, memberId, accept);
     }
 
@@ -288,6 +303,9 @@ public class CampaignService {
     public EligibilityResponse eligibility(int campaignId, AuthUser user) {
         if (user == null) {
             throw new UnauthorizedException("LOGIN_REQUIRED", "Sign in to check eligibility");
+        }
+        if (user.role() == AuthUser.Role.ADMIN) {
+            throw new ForbiddenException("MEMBER_REQUIRED", "Only members can back campaigns");
         }
         readable(campaignId, user);
         return campaignRepository.eligibility(campaignId, user.userId());
