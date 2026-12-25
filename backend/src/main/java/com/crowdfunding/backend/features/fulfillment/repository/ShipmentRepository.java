@@ -136,7 +136,7 @@ public class ShipmentRepository {
     public int markShipped(int shipmentId, String carrier, String trackingNo) {
         String sql = """
                 UPDATE Shipment
-                SET status = 'SHIPPED', ship_date = CURRENT_DATE,
+                SET status = 'SHIPPED', ship_date = CAST(CURRENT_TIMESTAMP AT TIME ZONE 'UTC' AS DATE),
                     carrier = :carrier, tracking_no = :trackingNo
                 WHERE shipment_id = :shipmentId AND status = 'PREPARING'
                 """;

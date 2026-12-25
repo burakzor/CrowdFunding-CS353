@@ -11,6 +11,7 @@ CREATE TABLE Campaign ( -- candidate key: campaign_id
         CONSTRAINT chk_campaign_goal CHECK (funding_goal > 0),
     start_date   TIMESTAMPTZ,
     deadline     TIMESTAMPTZ,
+    suspended_at TIMESTAMPTZ,
     status       VARCHAR(20) NOT NULL DEFAULT 'DRAFT'
         CONSTRAINT chk_campaign_status CHECK (status IN ('DRAFT',
             'PENDING_REVIEW', 'REJECTED', 'LIVE', 'SUCCESSFUL', 'FAILED',
@@ -35,7 +36,9 @@ CREATE TABLE Campaign ( -- candidate key: campaign_id
         CHECK ((admin_id IS NULL) = (decision IS NULL)),
     CONSTRAINT chk_campaign_reject_reason
         CHECK (decision IS DISTINCT FROM 'REJECTED'
-            OR (reason IS NOT NULL AND length(trim(reason)) > 0))
+            OR (reason IS NOT NULL AND length(trim(reason)) > 0)),
+    CONSTRAINT chk_campaign_finite
+        CHECK (funding_goal < 'Infinity'::NUMERIC)
 );
 
 CREATE INDEX idx_campaign_creator ON Campaign (creator_id);
@@ -52,7 +55,9 @@ CREATE TABLE StretchGoal ( -- candidate keys: (campaign_id, goal_no),
         CONSTRAINT chk_goal_target CHECK (target_amount > 0),
     unlocked_at   TIMESTAMPTZ,
     PRIMARY KEY (campaign_id, goal_no),
-    CONSTRAINT uq_goal_target UNIQUE (campaign_id, target_amount)
+    CONSTRAINT uq_goal_target UNIQUE (campaign_id, target_amount),
+    CONSTRAINT chk_stretchgoal_finite
+        CHECK (target_amount < 'Infinity'::NUMERIC)
 );
 
 CREATE TABLE TeamMember ( -- candidate key: (campaign_id, member_id)

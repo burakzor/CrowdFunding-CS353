@@ -191,7 +191,6 @@ public class AnalyticsRepository {
         return jdbc.queryForObject(sql, Map.of(), PLATFORM_MAPPER);
     }
 
-    // Suspension notifications are written in the same transaction as the status change.
     // A legacy suspension without a timestamp only contributes to unfiltered totals.
     public List<CategoryStats> findCategoryStats(LocalDate from, LocalDate to) {
         String sql = """
@@ -205,9 +204,7 @@ public class AnalyticsRepository {
                 ),
                 ended AS (
                     SELECT c.category_id, c.status,
-                           CASE WHEN c.status = 'SUSPENDED' THEN
-                               (SELECT MIN(n.created_at) FROM Notification n
-                                WHERE n.campaign_id = c.campaign_id AND n.type = 'CAMPAIGN_SUSPENDED')
+                           CASE WHEN c.status = 'SUSPENDED' THEN c.suspended_at
                            ELSE c.deadline END AS ended_at
                     FROM Campaign c
                     WHERE c.status IN ('SUCCESSFUL', 'FAILED', 'SUSPENDED')

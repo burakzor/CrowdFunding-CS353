@@ -76,6 +76,14 @@ class WalletFeatureTests {
     }
 
     @Test
+    void depositLimitIncludesMoneyThatMayBeRefunded() throws Exception {
+        mvc.perform(deposit("{\"amount\":9999999199.99}")).andExpect(status().isOk());
+        mvc.perform(deposit("{\"amount\":0.01}")).andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.code").value("WALLET_BALANCE_LIMIT_EXCEEDED"));
+        assertWallet(ELIF, "9999999896.99", "103.00");
+    }
+
+    @Test
     void depositAddsToTheSpendableBalance() throws Exception {
         mvc.perform(deposit("{\"amount\": 100.25}"))
                 .andExpect(status().isOk())
@@ -130,6 +138,8 @@ class WalletFeatureTests {
 
     @Test
     void collectsPaysTheCreatorAndExcludesTheTeamReferrer() {
+        jdbc.update("UPDATE Campaign SET status = 'SUCCESSFUL' WHERE campaign_id = :campaignId",
+                Map.of("campaignId", BOARD_GAME));
         jdbc.update("""
                 INSERT INTO Payout (campaign_id, gross_amount, platform_fee)
                 VALUES (:campaignId, 563.00, 28.15)
@@ -139,6 +149,9 @@ class WalletFeatureTests {
         walletService.payCreator(BOARD_GAME);
         assertThat(walletService.creditReferrers(BOARD_GAME, new BigDecimal("0.02"))).isZero();
 
+        jdbc.update("UPDATE Pledge SET status = 'CAPTURED' WHERE campaign_id = :campaignId",
+                Map.of("campaignId", BOARD_GAME));
+        jdbc.getJdbcTemplate().execute("SET CONSTRAINTS trg_paid_total IMMEDIATE");
         assertWallet(ELIF, "697.00", "55.00");
         assertWallet(ZEYNEP, "1285.00", "65.00");
         assertWallet(MERT, "967.35", "0.00"); // 432.50 + 534.85

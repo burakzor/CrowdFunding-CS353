@@ -61,6 +61,22 @@ class PendingInvitationTests {
     }
 
     @Test
+    void closedCampaignLeavesBothPendingLists() throws Exception {
+        for (String status : new String[]{"SUSPENDED", "FAILED", "SUCCESSFUL"}) {
+            jdbc.update("""
+                    UPDATE Campaign SET status = :status, decision = 'APPROVED', admin_id = 1,
+                        review_date = CURRENT_TIMESTAMP, start_date = CURRENT_TIMESTAMP - INTERVAL '1 day',
+                        deadline = CURRENT_TIMESTAMP + INTERVAL '1 day'
+                    WHERE campaign_id = :id
+                    """, Map.of("id", DRAFT, "status", status));
+            mvc.perform(get(URL).with(member(owner))).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.length()").value(0));
+            mvc.perform(get("/api/me/invitations").with(member(ELIF))).andExpect(status().isOk())
+                    .andExpect(jsonPath("$[?(@.campaignId == 3)]").isEmpty());
+        }
+    }
+
+    @Test
     void answeredInvitationsLeaveTheList() throws Exception {
         answer(ELIF, true);
         answer(CAN, false);

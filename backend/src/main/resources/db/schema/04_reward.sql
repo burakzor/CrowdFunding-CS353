@@ -9,7 +9,9 @@ CREATE TABLE RewardTier ( -- candidate key: (campaign_id, tier_no)
         CONSTRAINT chk_tier_min_amount CHECK (min_amount > 0),
     quantity_limit INT -- NULL = unlimited
         CONSTRAINT chk_tier_quantity_limit CHECK (quantity_limit > 0),
-    PRIMARY KEY (campaign_id, tier_no)
+    PRIMARY KEY (campaign_id, tier_no),
+    CONSTRAINT chk_rewardtier_finite
+        CHECK (min_amount < 'Infinity'::NUMERIC)
 ); -- remaining_quantity() is derived: not stored, computed by query
 
 CREATE TABLE RewardItem ( -- candidate key: item_id
@@ -29,7 +31,9 @@ CREATE INDEX idx_rewarditem_campaign ON RewardItem (campaign_id);
 CREATE TABLE PhysicalItem ( -- candidate key: item_id
     item_id INT PRIMARY KEY REFERENCES RewardItem(item_id) ON DELETE CASCADE,
     weight  NUMERIC(8,2) NOT NULL
-        CONSTRAINT chk_physical_weight CHECK (weight > 0)
+        CONSTRAINT chk_physical_weight CHECK (weight > 0),
+    CONSTRAINT chk_physicalitem_finite
+        CHECK (weight < 'Infinity'::NUMERIC)
 );
 
 CREATE TABLE DigitalItem ( -- candidate key: item_id
@@ -66,7 +70,9 @@ CREATE TABLE Ships ( -- candidate key: (item_id, region_id)
     cost                    NUMERIC(12,2) NOT NULL
         CONSTRAINT chk_ships_cost CHECK (cost >= 0),
     estimated_delivery_date DATE NOT NULL,
-    PRIMARY KEY (item_id, region_id)
+    PRIMARY KEY (item_id, region_id),
+    CONSTRAINT chk_ships_finite
+        CHECK (cost < 'Infinity'::NUMERIC)
 );
 
 CREATE INDEX idx_ships_region ON Ships (region_id);

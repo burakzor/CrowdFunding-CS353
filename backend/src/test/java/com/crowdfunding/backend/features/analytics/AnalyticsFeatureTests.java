@@ -126,13 +126,19 @@ class AnalyticsFeatureTests {
 
     @Test
     void suspensionCountsOnceOnTheDecisionDate() throws Exception {
-        jdbc.update("UPDATE Campaign SET status = 'SUSPENDED' WHERE campaign_id = 1", Map.of());
+        jdbc.update("""
+                UPDATE Campaign SET status = 'SUSPENDED', suspended_at = '2000-06-01'
+                WHERE campaign_id = 1
+                """, Map.of());
         jdbc.update("""
                 INSERT INTO Notification (member_id, campaign_id, type, message, created_at)
                 VALUES (2, 1, 'CAMPAIGN_SUSPENDED', 'Suspended', '2000-06-01'),
                        (3, 1, 'CAMPAIGN_SUSPENDED', 'Suspended', '2000-06-01')
                 """, Map.of());
         String url = "/api/admin/analytics/categories";
+        open(url + "?from=2000-06-01&to=2000-06-01", ADMIN)
+                .andExpect(jsonPath("$[0].endedCampaigns").value(1));
+        jdbc.update("DELETE FROM Notification WHERE campaign_id = 1 AND type = 'CAMPAIGN_SUSPENDED'", Map.of());
         open(url + "?from=2000-06-01&to=2000-06-01", ADMIN)
                 .andExpect(jsonPath("$[0].endedCampaigns").value(1));
         open(url + "?from=2000-06-02", ADMIN)

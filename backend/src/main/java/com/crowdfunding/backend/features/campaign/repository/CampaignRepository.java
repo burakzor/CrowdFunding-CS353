@@ -29,6 +29,7 @@ public class CampaignRepository {
             rs.getInt("campaign_id"), rs.getInt("creator_id"), rs.getInt("category_id"),
             rs.getString("title"), rs.getString("description"), rs.getBigDecimal("funding_goal"),
             rs.getString("status"), rs.getObject("deadline", OffsetDateTime.class),
+            rs.getObject("suspended_at", OffsetDateTime.class),
             rs.getBigDecimal("current_amount"), rs.getLong("backer_count"),
             rs.getInt("progress_pct"), rs.getObject("days_left", Integer.class), rs.getString("category_name"),
             rs.getString("parent_category"), rs.getString("creator_name"), rs.getString("bio"),
@@ -90,7 +91,8 @@ public class CampaignRepository {
                     JOIN selected parent ON child.parent_category_id = parent.category_id
                 )
                 SELECT l.campaign_id, l.creator_id, l.category_id, l.title, l.description,
-                       l.funding_goal, 'LIVE' AS status, l.deadline, l.current_amount, l.backer_count,
+                       l.funding_goal, 'LIVE' AS status, l.deadline, CAST(NULL AS timestamptz) AS suspended_at,
+                       l.current_amount, l.backer_count,
                        l.progress_pct, l.days_left, l.category_name, parent.name AS parent_category,
                        l.creator_name, cr.bio, CAST(NULL AS text) AS rejection_reason,
                        (SELECT COUNT(*)
@@ -139,8 +141,11 @@ public class CampaignRepository {
     public List<CampaignResponse> publicCampaigns(int creatorId) {
         return jdbc.query("""
                 SELECT c.campaign_id, c.creator_id, c.category_id, c.title, c.description,
-                       c.funding_goal, c.status, c.deadline, p.current_amount, p.backer_count,
-                       p.progress_pct, p.days_left, cat.name AS category_name, parent.name AS parent_category,
+                       c.funding_goal, c.status, c.deadline, c.suspended_at,
+                       p.current_amount, p.backer_count, p.progress_pct,
+                       CASE WHEN c.status IN ('SUSPENDED', 'FAILED', 'SUCCESSFUL') THEN 0
+                            ELSE p.days_left END AS days_left,
+                       cat.name AS category_name, parent.name AS parent_category,
                        u.user_name AS creator_name, cr.bio, COUNT(*) OVER () AS campaign_count,
                        CAST(NULL AS text) AS rejection_reason
                 FROM Campaign c
@@ -158,8 +163,11 @@ public class CampaignRepository {
     public List<CampaignResponse> list(int userId, int campaignId, boolean review) {
         return jdbc.query("""
                 SELECT c.campaign_id, c.creator_id, c.category_id, c.title, c.description,
-                       c.funding_goal, c.status, c.deadline, p.current_amount, p.backer_count,
-                       p.progress_pct, p.days_left, cat.name AS category_name, parent.name AS parent_category,
+                       c.funding_goal, c.status, c.deadline, c.suspended_at,
+                       p.current_amount, p.backer_count, p.progress_pct,
+                       CASE WHEN c.status IN ('SUSPENDED', 'FAILED', 'SUCCESSFUL') THEN 0
+                            ELSE p.days_left END AS days_left,
+                       cat.name AS category_name, parent.name AS parent_category,
                        u.user_name AS creator_name, cr.bio,
                        CASE WHEN c.status = 'REJECTED' THEN c.reason END AS rejection_reason,
                        (SELECT COUNT(*)
@@ -248,7 +256,9 @@ public class CampaignRepository {
     // DL3, DL4 and suspension. Update only a live campaign, once.
     public void transition(int campaignId, String status) {
         int updated = jdbc.update("""
-                UPDATE Campaign c SET status = :status
+                UPDATE Campaign c
+                SET status = :status,
+                    suspended_at = CASE WHEN :status = 'SUSPENDED' THEN CURRENT_TIMESTAMP END
                 FROM CampaignProgress p
                 WHERE c.campaign_id = :campaignId AND c.campaign_id = p.campaign_id
                   AND c.status = 'LIVE'
@@ -329,6 +339,7 @@ public class CampaignRepository {
                 SELECT i.campaign_id, c.title, i.member_id, i.role, i.status
                 FROM TeamInvitation i JOIN Campaign c USING (campaign_id)
                 WHERE i.member_id = :memberId AND i.status = 'PENDING'
+                  AND c.status NOT IN ('SUSPENDED', 'FAILED', 'SUCCESSFUL')
                   AND NOT EXISTS (SELECT 1 FROM Pledge p
                                   WHERE p.campaign_id = i.campaign_id AND p.backer_id = i.member_id)
                 ORDER BY i.invited_at DESC, i.campaign_id
@@ -339,7 +350,9 @@ public class CampaignRepository {
         return jdbc.query("""
                 SELECT i.member_id, u.user_name, u.full_name, i.role, i.invited_at
                 FROM TeamInvitation i JOIN Users u ON u.user_id = i.member_id
+                JOIN Campaign c ON c.campaign_id = i.campaign_id
                 WHERE i.campaign_id = :campaignId AND i.status = 'PENDING'
+                  AND c.status NOT IN ('SUSPENDED', 'FAILED', 'SUCCESSFUL')
                   AND NOT EXISTS (SELECT 1 FROM Pledge p
                                   WHERE p.campaign_id = i.campaign_id AND p.backer_id = i.member_id)
                 ORDER BY i.invited_at DESC, i.member_id

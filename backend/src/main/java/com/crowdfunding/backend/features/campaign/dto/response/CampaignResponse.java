@@ -12,6 +12,7 @@ public record CampaignResponse(
         BigDecimal fundingGoal,
         String status,
         OffsetDateTime deadline,
+        OffsetDateTime suspendedAt,
         BigDecimal currentAmount,
         long backerCount,
         int progressPct,

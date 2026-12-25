@@ -15,6 +15,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -144,6 +145,13 @@ class AdminUserTests {
         mvc.perform(get("/api/admin/users").session(session)).andExpect(status().isOk());
         changeStatus(newAdminId, "DISABLED").andExpect(status().isOk());
         mvc.perform(get("/api/admin/users").session(session)).andExpect(status().isUnauthorized());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "1", "2", "\"0\"", "\"1\"", "\"2\"", "true", "null"})
+    void rejectsOrdinalAndNonStringStatuses(String value) throws Exception {
+        send(patch("/api/admin/users/4/status"), ADMIN, "{\"status\":" + value + "}")
+                .andExpect(status().isBadRequest());
     }
 
     @Test

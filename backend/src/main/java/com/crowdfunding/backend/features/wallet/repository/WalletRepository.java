@@ -65,6 +65,7 @@ public class WalletRepository {
                 SET balance = balance + :amount
                 WHERE member_id = :memberId
                   AND :amount > 0
+                  AND balance + held_balance + :amount <= 9999999999.99
                 RETURNING wallet_id, balance, held_balance,
                           balance + held_balance AS total_balance
                 """;
@@ -178,7 +179,7 @@ public class WalletRepository {
         } catch (DataIntegrityViolationException ex) {
             if (ex.getMostSpecificCause() instanceof SQLException sql && "22003".equals(sql.getSQLState())) {
                 throw new BusinessRuleException("WALLET_BALANCE_LIMIT_EXCEEDED",
-                        "Wallet balance cannot exceed 9,999,999,999.99");
+                        "Wallet amount exceeds the supported range");
             }
             throw ex;
         }

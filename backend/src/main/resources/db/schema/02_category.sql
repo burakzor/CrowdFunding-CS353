@@ -1,4 +1,4 @@
--- Two levels only (category, subcategory): enforced by CategoryService.
+-- Two levels only (category, subcategory): also enforced by trg_category_depth.
 CREATE TABLE Category ( -- candidate keys: category_id, lower(name)
     category_id        SERIAL PRIMARY KEY,
     name               VARCHAR(50) NOT NULL,

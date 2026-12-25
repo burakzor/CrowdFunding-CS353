@@ -53,6 +53,12 @@ public class RewardRepository {
         this.jdbc = jdbc;
     }
 
+    public boolean regionExists(int regionId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM ShippingRegion WHERE region_id = :regionId)
+                """, Map.of("regionId", regionId), Boolean.class));
+    }
+
     public List<RegionResponse> regions() {
         return jdbc.query("""
                 SELECT region_id, region_name FROM ShippingRegion ORDER BY region_name
@@ -208,7 +214,7 @@ public class RewardRepository {
                 .addValue("itemId", itemId, Types.INTEGER);
         boolean invalid = jdbc.queryForObject("""
                 WITH selected AS (
-                    SELECT t.campaign_id, t.tier_no
+                    SELECT t.campaign_id, t.tier_no, t.min_amount
                     FROM RewardTier t
                     WHERE t.campaign_id = :campaignId
                       AND (:tierNo IS NULL OR t.tier_no = :tierNo)
@@ -217,24 +223,29 @@ public class RewardRepository {
                           WHERE i.campaign_id = t.campaign_id AND i.tier_no = t.tier_no
                             AND i.item_id = :itemId
                       ))
+                ), destinations AS (
+                    SELECT t.tier_no, t.min_amount + COALESCE(SUM(s.cost * i.quantity), 0) AS required_amount
+                    FROM selected t
+                    JOIN Includes i USING (campaign_id, tier_no)
+                    CROSS JOIN ShippingRegion r
+                    LEFT JOIN DigitalItem d ON d.item_id = i.item_id
+                    LEFT JOIN Ships s ON s.item_id = i.item_id AND s.region_id = r.region_id
+                    GROUP BY t.tier_no, t.min_amount, r.region_id
+                    HAVING COUNT(*) = COUNT(d.item_id) + COUNT(s.item_id)
                 )
                 SELECT (:itemId IS NULL AND NOT EXISTS (SELECT 1 FROM selected))
                     OR EXISTS (
                         SELECT tier_no FROM selected
                         EXCEPT
-                        SELECT t.tier_no
-                        FROM selected t
-                        JOIN Includes i USING (campaign_id, tier_no)
-                        CROSS JOIN ShippingRegion r
-                        LEFT JOIN DigitalItem d ON d.item_id = i.item_id
-                        LEFT JOIN Ships s ON s.item_id = i.item_id AND s.region_id = r.region_id
-                        GROUP BY t.tier_no, r.region_id
-                        HAVING COUNT(*) = COUNT(d.item_id) + COUNT(s.item_id)
+                        SELECT tier_no FROM destinations
+                        GROUP BY tier_no
+                        HAVING MAX(required_amount) <= 9999999999.99
                     )
                 """, params, Boolean.class);
         if (invalid) {
             throw new ConflictException("INVALID_REWARD_TIERS",
-                    "Provide at least one tier. Each tier needs items with a common shipping region");
+                    "Each tier needs a shared destination. Minimum pledge plus shipping "
+                            + "must fit the pledge limit in every offered region");
         }
     }
 
