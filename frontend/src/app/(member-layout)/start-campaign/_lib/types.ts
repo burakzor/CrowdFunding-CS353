@@ -1,4 +1,5 @@
 import type { AvatarTone } from '@/components/ui/Avatar';
+import type { CampaignStatus } from '@/lib/campaigns/schemas';
 
 export type RewardItemType = 'Physical' | 'Digital';
 
@@ -43,4 +44,4 @@ export interface SubmitCheck {
   text: string;
 }
 
-export type DraftStatus = 'draft' | 'pending';
+export type DraftStatus = CampaignStatus;

@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { useState } from 'react';
 
 import { routes } from '@/constants/routes';
+import { useDismissableMenu } from '@/hooks/useDismissableMenu';
 import { cn } from '@/lib/cn';
 
 import { ADMIN_NAV, isAdminNavActive } from '../_lib/admin-nav';
@@ -22,10 +23,12 @@ interface AdminMobileMenuProps {
 export default function AdminMobileMenu({ adminLabel, signedIn, onLogout }: AdminMobileMenuProps) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const { containerRef, triggerRef } = useDismissableMenu(open, () => setOpen(false));
 
   return (
-    <div className="relative nav:hidden">
+    <div ref={containerRef} className="relative nav:hidden">
       <button
+        ref={triggerRef}
         type="button"
         aria-label={open ? 'Close menu' : 'Open menu'}
         aria-expanded={open}

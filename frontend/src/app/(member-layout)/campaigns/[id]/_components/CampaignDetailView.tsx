@@ -7,8 +7,10 @@ import ButtonLink from '@/components/ui/ButtonLink';
 import Card from '@/components/ui/Card';
 import { routes } from '@/constants/routes';
 import { useMe } from '@/hooks/useAuth';
+import { useCategories } from '@/hooks/useCatalog';
 import { initialsFromName } from '@/lib/auth/schemas';
 import { avatarToneForId, formatDeadlineDisplay, toCampaignSummary } from '@/lib/campaigns/mappers';
+import { flattenCategoryTree } from '@/lib/catalog/schemas';
 import { AppError } from '@/lib/http/app-error';
 import { queryKeys } from '@/lib/http/query-keys';
 
@@ -43,11 +45,12 @@ function formatRoleLabel(role: string): string {
 
 /** Live campaign detail page powered by `GET /api/campaigns/{id}` and sub-resources. */
 export default function CampaignDetailView({ campaignId }: CampaignDetailViewProps) {
-  const { data: me } = useMe();
+  const { data: me, isLoading: isMeLoading } = useMe();
   const { data: campaign, isLoading, error } = useCampaignDetail(campaignId);
   const { data: goals } = useCampaignGoals(campaignId);
   const { data: team } = useCampaignTeam(campaignId);
   const { data: tiers } = useCampaignTiers(campaignId);
+  const { data: categoryTree } = useCategories();
   const isMember = me?.accountType === 'MEMBER';
   const { data: eligibility } = useCampaignEligibility(campaignId, isMember);
   const { data: myPledges } = useQuery({
@@ -89,10 +92,24 @@ export default function CampaignDetailView({ campaignId }: CampaignDetailViewPro
     .map((chunk) => chunk.trim())
     .filter(Boolean);
 
+  const isOwnerOrTeam =
+    Boolean(me) &&
+    (me?.userId === campaign.creatorId ||
+      (team ?? []).some((member) => member.userId === me?.userId) ||
+      (eligibility !== undefined && eligibility !== null && !eligibility.notOwnerOrTeam));
+  const canRefer = isMember && !isOwnerOrTeam;
+  const referralMode = isMeLoading ? 'hidden' : !me ? 'signed-out' : canRefer ? 'member' : 'hidden';
+
   const referralOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://seedline.app';
-  const referralLink = me
-    ? `${referralOrigin}${routes.campaign(campaign.campaignId)}?ref=${me.userId}`
-    : `${referralOrigin}${routes.campaign(campaign.campaignId)}`;
+  const referralLink =
+    canRefer && me
+      ? `${referralOrigin}${routes.campaign(campaign.campaignId)}?ref=${me.userId}`
+      : `${referralOrigin}${routes.campaign(campaign.campaignId)}`;
+
+  const matchedCategory = flattenCategoryTree(categoryTree ?? []).find(
+    (cat) => cat.categoryId === campaign.categoryId,
+  );
+  const parentCategoryId = matchedCategory?.parentCategoryId ?? null;
 
   const detail: CampaignDetail = {
     summary,
@@ -133,8 +150,12 @@ export default function CampaignDetailView({ campaignId }: CampaignDetailViewPro
     backBlockedReason = 'Pending administrator review';
   } else if (campaign.status === 'REJECTED') {
     backBlockedReason = 'Revision requested before launch';
+  } else if (campaign.status === 'SUSPENDED') {
+    backBlockedReason = 'This campaign was suspended';
   } else if (campaign.status !== 'LIVE' || (eligibility && !eligibility.campaignIsLive)) {
     backBlockedReason = 'Funding has ended';
+  } else if (me?.accountType === 'ADMIN') {
+    backBlockedReason = 'Administrator accounts cannot back campaigns';
   } else if (eligibility && !eligibility.notOwnerOrTeam) {
     backBlockedReason = "You can't back your own campaign";
   } else if (existingPledge) {
@@ -152,56 +173,66 @@ export default function CampaignDetailView({ campaignId }: CampaignDetailViewPro
   return (
     <>
       <CampaignMobileHeader campaignTitle={summary.title} />
-      <div className="mx-auto flex w-full max-w-page flex-col pb-4 md:gap-6 md:px-6 md:pt-6 md:pb-9">
-        <CampaignBreadcrumb
-          category={campaign.parentCategory ?? campaign.category}
-          subcategory={campaign.category}
+      <main className="flex flex-1 flex-col">
+        <div className="mx-auto flex w-full max-w-page flex-col pb-4 md:gap-6 md:px-6 md:pt-6 md:pb-9">
+          <CampaignBreadcrumb
+            category={campaign.parentCategory ?? campaign.category}
+            subcategory={campaign.category}
+            categoryId={campaign.categoryId}
+            parentCategoryId={parentCategoryId}
+          />
+
+          {canEditDraft ? (
+            <div className="mx-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-border bg-amber-tint px-4 py-3 text-sm md:mx-0">
+              <span className="font-medium text-ink">
+                {campaign.status === 'REJECTED' && campaign.rejectionReason
+                  ? `Rejected: ${campaign.rejectionReason}`
+                  : 'This campaign is not public yet. Continue editing to submit it for review.'}
+              </span>
+              <ButtonLink href={`${routes.startCampaign}?id=${campaign.campaignId}`} variant="secondary" size="sm">
+                Edit draft
+              </ButtonLink>
+            </div>
+          ) : null}
+
+          <CampaignHeader campaign={detail} status={campaign.status} />
+
+          <div className="contents md:flex md:flex-wrap md:items-stretch md:gap-7">
+            <CampaignMedia
+              tone={summary.tone}
+              title={summary.title}
+              category={campaign.category}
+              creatorName={campaign.creatorName}
+            />
+            <FundingPanel
+              campaign={detail}
+              backBlockedReason={backBlockedReason}
+              alreadyBacked={Boolean(existingPledge)}
+              referralMode={referralMode}
+            />
+          </div>
+          <div className="px-4 pt-3 md:hidden">
+            <MobileFundingSummary campaign={detail} />
+          </div>
+        </div>
+
+        <CampaignSectionTabs
+          campaignId={summary.id}
+          current="campaign"
+          hasStretchGoals={detail.stretchGoals.length > 0}
+          hasTeam={detail.team.length > 0}
         />
 
-        {canEditDraft ? (
-          <div className="mx-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-border bg-amber-tint px-4 py-3 text-sm md:mx-0">
-            <span className="font-medium text-ink">
-              {campaign.status === 'REJECTED' && campaign.rejectionReason
-                ? `Rejected: ${campaign.rejectionReason}`
-                : 'This campaign is not public yet. Continue editing to submit it for review.'}
-            </span>
-            <ButtonLink href={`${routes.startCampaign}?id=${campaign.campaignId}`} variant="secondary" size="sm">
-              Edit draft
-            </ButtonLink>
+        <div className="mx-auto flex w-full max-w-page flex-wrap items-start gap-7 px-4 pt-5 pb-32 md:gap-10 md:px-6 md:pt-10 md:pb-24">
+          <div className="flex min-w-0 shrink grow-999 basis-140 flex-col gap-7 md:gap-14">
+            <AboutSection paragraphs={detail.about} highlights={detail.highlights} />
+            {detail.stretchGoals.length > 0 ? (
+              <StretchGoalsSection goals={detail.stretchGoals} total={summary.pledged} />
+            ) : null}
+            {detail.team.length > 0 ? <TeamSection team={detail.team} /> : null}
           </div>
-        ) : null}
-
-        <CampaignHeader campaign={detail} status={campaign.status} />
-
-        <div className="contents md:flex md:flex-wrap md:items-stretch md:gap-7">
-          <CampaignMedia
-            tone={summary.tone}
-            title={summary.title}
-            category={campaign.category}
-            creatorName={campaign.creatorName}
-          />
-          <FundingPanel
-            campaign={detail}
-            backBlockedReason={backBlockedReason}
-            alreadyBacked={Boolean(existingPledge)}
-          />
+          <RewardsPanel campaignId={summary.id} backBlockedReason={backBlockedReason} />
         </div>
-        <div className="px-4 pt-3 md:hidden">
-          <MobileFundingSummary campaign={detail} />
-        </div>
-      </div>
-
-      <CampaignSectionTabs campaignId={summary.id} current="campaign" />
-
-      <main className="mx-auto flex w-full max-w-page flex-wrap items-start gap-7 px-4 pt-5 pb-32 md:gap-10 md:px-6 md:pt-10 md:pb-24">
-        <div className="flex min-w-0 shrink grow-999 basis-140 flex-col gap-7 md:gap-14">
-          <AboutSection paragraphs={detail.about} highlights={detail.highlights} />
-          {detail.stretchGoals.length > 0 ? (
-            <StretchGoalsSection goals={detail.stretchGoals} total={summary.pledged} />
-          ) : null}
-          {detail.team.length > 0 ? <TeamSection team={detail.team} /> : null}
-        </div>
-        <RewardsPanel campaignId={summary.id} backBlockedReason={backBlockedReason} />
       </main>
 
       {lowestTierAmount > 0 && !backBlockedReason ? <MobileBackBar lowestPledge={lowestTierAmount} /> : null}

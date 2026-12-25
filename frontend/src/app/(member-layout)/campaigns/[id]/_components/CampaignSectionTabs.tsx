@@ -9,6 +9,10 @@ interface CampaignSectionTabsProps {
   current: 'campaign' | 'qa';
   /** Number of comments and replies, shown next to the Q&A tab on the Q&A page. */
   commentCount?: number;
+  /** Render the Stretch goals tab only when the campaign has stretch goals. */
+  hasStretchGoals?: boolean;
+  /** Render the Team tab only when the campaign has team members. */
+  hasTeam?: boolean;
 }
 
 interface SectionTab {
@@ -31,7 +35,13 @@ function sectionHref(campaignId: number, current: CampaignSectionTabsProps['curr
 }
 
 /** Campaign / Rewards / Stretch goals / Team / Q&A navigation shared by the detail and Q&A pages. */
-export default function CampaignSectionTabs({ campaignId, current, commentCount }: CampaignSectionTabsProps) {
+export default function CampaignSectionTabs({
+  campaignId,
+  current,
+  commentCount,
+  hasStretchGoals = true,
+  hasTeam = true,
+}: CampaignSectionTabsProps) {
   const onDetail = current === 'campaign';
   const tabClass = onDetail
     ? 'flex-none border-b-2 px-2.5 py-3.5 text-sm whitespace-nowrap no-underline md:px-3 md:py-4.5 md:text-ui'
@@ -39,9 +49,15 @@ export default function CampaignSectionTabs({ campaignId, current, commentCount 
   const activeClass = 'border-primary font-semibold text-ink hover:text-ink';
   const idleClass = 'border-transparent font-medium text-slate hover:text-primary';
 
+  const visibleSections = SECTIONS.filter((tab) => {
+    if (tab.id === 'stretch') return hasStretchGoals;
+    if (tab.id === 'team') return hasTeam;
+    return true;
+  });
+
   const links = (
     <>
-      {SECTIONS.map((tab) => {
+      {visibleSections.map((tab) => {
         const active = onDetail && tab.id === 'campaign';
         return (
           <Link

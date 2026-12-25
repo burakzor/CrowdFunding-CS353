@@ -1,9 +1,9 @@
 'use client';
 
-import Input from '@/components/ui/Input';
 import Label from '@/components/ui/Label';
 import { cn } from '@/lib/cn';
 
+import PasswordInput from '../../_components/PasswordInput';
 import { checkPassword } from '../_lib/utils';
 
 interface PasswordStrengthFieldProps {
@@ -29,16 +29,14 @@ export default function PasswordStrengthField({ value, onChange, error }: Passwo
       <Label htmlFor="reg-pass" variant="form">
         Password
       </Label>
-      <Input
+      <PasswordInput
         id="reg-pass"
         name="password"
-        type="password"
         autoComplete="new-password"
         placeholder="At least 8 characters"
-        fieldSize="lg"
         value={value}
         invalid={Boolean(error)}
-        onChange={(event) => onChange(event.target.value)}
+        onChange={onChange}
       />
       {error ? <span className="text-meta text-danger">{error}</span> : null}
       <div aria-hidden="true" className="grid grid-cols-4 gap-1">

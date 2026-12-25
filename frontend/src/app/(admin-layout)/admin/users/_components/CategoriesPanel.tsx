@@ -17,6 +17,8 @@ import { useCreateCategory, useDeleteCategory, useUpdateCategory } from '../_lib
 import { categoryPayloadSchema } from '../_lib/schemas';
 import CategoryTree from './CategoryTree';
 
+const MAX_CATEGORY_NAME_LENGTH = 50;
+
 /** Live category tree + CRUD wired to `GET /api/categories` and `/api/admin/categories`. */
 export default function CategoriesPanel() {
   const { data: tree, isLoading } = useCategories();
@@ -60,21 +62,26 @@ export default function CategoriesPanel() {
     });
   }
 
-  function handleRename(categoryId: number, nextName: string, parentCategoryId: number | null) {
+  async function handleRename(
+    categoryId: number,
+    nextName: string,
+    parentCategoryId: number | null,
+  ): Promise<boolean> {
     setErrorMsg(null);
     const parsed = categoryPayloadSchema.safeParse({ name: nextName, parentCategoryId });
     if (!parsed.success) {
       setErrorMsg(parsed.error.issues[0]?.message ?? 'Invalid category name.');
-      return;
+      return false;
     }
-    updateMutation.mutate(
-      { categoryId, payload: parsed.data },
-      {
-        onError: (error) => {
-          setErrorMsg(AppError.is(error) ? error.userMessage ?? 'Could not rename category.' : 'Could not rename category.');
-        },
-      },
-    );
+    try {
+      await updateMutation.mutateAsync({ categoryId, payload: parsed.data });
+      return true;
+    } catch (error) {
+      setErrorMsg(
+        AppError.is(error) ? error.userMessage ?? 'Could not rename category.' : 'Could not rename category.',
+      );
+      return false;
+    }
   }
 
   function handleDelete(categoryId: number) {
@@ -109,6 +116,7 @@ export default function CategoriesPanel() {
           <Input
             id="category-name"
             value={name}
+            maxLength={MAX_CATEGORY_NAME_LENGTH}
             invalid={duplicate}
             aria-describedby="category-hint"
             placeholder="e.g. Board games"

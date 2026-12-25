@@ -1,13 +1,12 @@
 import Link from 'next/link';
 
-import ButtonLink from '@/components/ui/ButtonLink';
 import LogoMark from '@/components/ui/LogoMark';
 import { routes } from '@/constants/routes';
 
 import { PUBLIC_NAV } from '../_lib/constants';
-import PublicMobileMenu from './PublicMobileMenu';
+import PublicHeaderActions from './PublicHeaderActions';
 
-/** White signed-out header: logo, primary links, Log in / Sign up, and a menu button below 900px. */
+/** White public home header: logo, primary links, session-aware actions, and a menu button below 900px. */
 export default function PublicHeader() {
   return (
     <header className="border-b border-line bg-surface">
@@ -31,18 +30,7 @@ export default function PublicHeader() {
           ))}
         </nav>
         <div className="flex-1" />
-        <div className="flex items-center gap-2">
-          <Link
-            href={routes.login}
-            className="hidden rounded-field px-4 py-2.5 text-ui font-medium text-ink no-underline hover:bg-subtle hover:text-ink nav:inline-flex"
-          >
-            Log in
-          </Link>
-          <ButtonLink href={routes.register} className="px-4.5 text-ui">
-            Sign up
-          </ButtonLink>
-          <PublicMobileMenu />
-        </div>
+        <PublicHeaderActions />
       </div>
     </header>
   );

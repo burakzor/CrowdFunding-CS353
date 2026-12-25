@@ -5,6 +5,7 @@ import { useState, type FormEvent } from 'react';
 import Avatar from '@/components/ui/Avatar';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
+import { AppError } from '@/lib/http/app-error';
 
 import { createCommentSchema } from '../_lib/schemas';
 import type { CommentThread } from '../_lib/types';
@@ -15,8 +16,8 @@ interface CommentThreadCardProps {
   thread: CommentThread;
   signedIn: boolean;
   isReplying?: boolean;
-  onReply: (parentCommentId: number, content: string) => void;
-  onDelete: (commentId: number) => void;
+  onReply: (parentCommentId: number, content: string) => void | Promise<void>;
+  onDelete: (commentId: number) => void | Promise<void>;
 }
 
 /** A question or comment with its replies, reply composer, and delete action. */
@@ -30,20 +31,35 @@ export default function CommentThreadCard({
   const [replyOpen, setReplyOpen] = useState(false);
   const [draft, setDraft] = useState('');
   const [replyError, setReplyError] = useState<string | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
   const replyFieldId = `reply-${thread.id}`;
 
-  function handleSubmitReply(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmitReply(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!thread.commentId) return;
+    if (!thread.commentId || isReplying) return;
     const parsed = createCommentSchema.safeParse({ content: draft, parentCommentId: thread.commentId });
     if (!parsed.success) {
       setReplyError(parsed.error.issues[0]?.message ?? 'Write a reply');
       return;
     }
     setReplyError(null);
-    onReply(thread.commentId, parsed.data.content);
-    setDraft('');
-    setReplyOpen(false);
+    try {
+      await onReply(thread.commentId, parsed.data.content);
+      setDraft('');
+      setReplyOpen(false);
+    } catch (error) {
+      setReplyError(AppError.is(error) ? error.userMessage ?? 'Could not send reply.' : 'Could not send reply.');
+    }
+  }
+
+  async function handleDeleteThread() {
+    if (!thread.commentId || isDeleting) return;
+    setIsDeleting(true);
+    try {
+      await onDelete(thread.commentId);
+    } finally {
+      setIsDeleting(false);
+    }
   }
 
   return (
@@ -56,14 +72,15 @@ export default function CommentThreadCard({
             {thread.canDelete && thread.commentId ? (
               <button
                 type="button"
-                onClick={() => onDelete(thread.commentId!)}
-                className="cursor-pointer border-0 bg-transparent px-1 text-meta font-semibold text-danger hover:underline"
+                disabled={isDeleting}
+                onClick={handleDeleteThread}
+                className="cursor-pointer border-0 bg-transparent px-1 text-meta font-semibold text-danger hover:underline disabled:cursor-not-allowed disabled:opacity-50"
               >
-                Delete
+                {isDeleting ? 'Deleting…' : 'Delete'}
               </button>
             ) : null}
           </div>
-          <p className="m-0 text-ui leading-normal text-body-strong">
+          <p className="m-0 break-words text-ui leading-normal text-body-strong">
             {thread.tag ? <span className="font-semibold text-primary">{`${thread.tag} `}</span> : null}
             <span>{thread.text}</span>
           </p>

@@ -19,10 +19,23 @@ import AdminNotice from './AdminNotice';
 import PasswordField from './PasswordField';
 import RoleTabs from './RoleTabs';
 
+const CONTROL_CHAR_PATTERN = /[\u0000-\u001f\u007f]/;
+
+function isAdminPath(path: string): boolean {
+  return path === '/admin' || path.startsWith('/admin/') || path.startsWith('/admin?');
+}
+
 function parseSafeReturnPath(raw: string | null): string | null {
   if (!raw || !raw.startsWith('/') || raw.startsWith('//')) return null;
-  if (raw.startsWith(routes.login) || raw.startsWith(routes.register)) return null;
-  return raw;
+  if (raw.includes('\\') || CONTROL_CHAR_PATTERN.test(raw)) return null;
+  try {
+    const parsed = new URL(raw, 'http://localhost');
+    if (parsed.origin !== 'http://localhost') return null;
+    if (parsed.pathname.startsWith(routes.login) || parsed.pathname.startsWith(routes.register)) return null;
+    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  } catch {
+    return null;
+  }
 }
 
 /** Role tabs + credentials form wired to `POST /api/auth/login` with Zod validation. */
@@ -32,9 +45,10 @@ export default function LoginForm() {
   const loginMutation = useLogin();
 
   const returnTo = parseSafeReturnPath(searchParams.get('next'));
-  const [roleId, setRoleId] = useState<LoginRole>(returnTo?.startsWith('/admin') ? 'admin' : 'member');
+  const [roleId, setRoleId] = useState<LoginRole>(returnTo && isAdminPath(returnTo) ? 'admin' : 'member');
   const [loginValue, setLoginValue] = useState('');
   const [password, setPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -44,6 +58,7 @@ export default function LoginForm() {
   function handleRoleChange(nextRole: LoginRole) {
     setRoleId(nextRole);
     setFormError(null);
+    setFieldErrors({});
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -54,6 +69,7 @@ export default function LoginForm() {
       login: loginValue,
       password,
       accountType: isAdmin ? 'ADMIN' : 'MEMBER',
+      rememberMe,
     });
 
     if (!parsed.success) {
@@ -65,9 +81,9 @@ export default function LoginForm() {
     loginMutation.mutate(parsed.data, {
       onSuccess: (user) => {
         if (user.accountType === 'ADMIN') {
-          router.push(returnTo ?? routes.adminReview);
+          router.push(returnTo && isAdminPath(returnTo) ? returnTo : routes.adminReview);
         } else {
-          router.push(returnTo && !returnTo.startsWith('/admin') ? returnTo : routes.explore);
+          router.push(returnTo && !isAdminPath(returnTo) ? returnTo : routes.explore);
         }
       },
       onError: (error) => {
@@ -137,7 +153,12 @@ export default function LoginForm() {
           {fieldErrors.password ? <span className="text-meta text-danger">{fieldErrors.password}</span> : null}
         </div>
 
-        <CheckboxField name="remember" label="Keep me logged in" />
+        <CheckboxField
+          name="remember"
+          label="Keep me logged in"
+          checked={rememberMe}
+          onChange={setRememberMe}
+        />
 
         <Button type="submit" variant={role.submitVariant} size="xl" disabled={loginMutation.isPending}>
           {loginMutation.isPending ? 'Signing in…' : role.submitLabel}

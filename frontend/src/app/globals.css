@@ -33,8 +33,8 @@
   --color-body: #3d4756; /* body copy */
   --color-body-strong: #26313f; /* comment text */
   --color-slate: #5a6472; /* secondary text, meta */
-  --color-placeholder: #7a8494;
-  --color-muted: #9aa3ae; /* inactive dots, ended progress */
+  --color-placeholder: #5c6675;
+  --color-muted: #626c7a; /* inactive dots, ended progress */
   --color-mist: #f6f7f5; /* page background */
   --color-surface: #ffffff;
   --color-subtle: #f0f3f1; /* neutral chips */

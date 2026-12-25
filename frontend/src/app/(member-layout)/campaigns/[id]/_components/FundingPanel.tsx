@@ -15,10 +15,17 @@ interface FundingPanelProps {
   backBlockedReason?: string | null;
   /** True when the signed-in member has already pledged to this campaign. */
   alreadyBacked?: boolean;
+  /** Controls referral section visibility: eligible member, signed-out sign-in hint, or hidden (admin/owner/team). */
+  referralMode?: 'member' | 'signed-out' | 'hidden';
 }
 
 /** Desktop funding aside: total, progress, backers, days left, back button, reminder and referral link. */
-export default function FundingPanel({ campaign, backBlockedReason, alreadyBacked }: FundingPanelProps) {
+export default function FundingPanel({
+  campaign,
+  backBlockedReason,
+  alreadyBacked,
+  referralMode = 'member',
+}: FundingPanelProps) {
   const { summary } = campaign;
   const pct = percentOf(summary.pledged, summary.goal);
 
@@ -76,7 +83,25 @@ export default function FundingPanel({ campaign, backBlockedReason, alreadyBacke
         </ButtonLink>
       )}
       <DeadlineReminder campaignId={summary.id} endsAt={campaign.endsAt} />
-      <ReferralLink link={campaign.referralLink} />
+      {referralMode === 'member' ? (
+        <ReferralLink key="referral-member" link={campaign.referralLink} />
+      ) : referralMode === 'signed-out' ? (
+        <div
+          key="referral-signed-out"
+          className="flex flex-col gap-1.5 rounded-field border border-line bg-mist p-3.5 text-meta text-slate"
+        >
+          <span className="font-semibold text-ink">Share &amp; earn referral credit</span>
+          <p className="m-0 leading-normal">
+            <Link
+              href={routes.loginWithReturn(routes.campaign(summary.id))}
+              className="font-semibold text-primary no-underline hover:underline"
+            >
+              Log in
+            </Link>
+            <span>{' to get your personal referral link and earn credit when friends back this campaign.'}</span>
+          </p>
+        </div>
+      ) : null}
     </aside>
   );
 }

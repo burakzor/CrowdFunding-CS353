@@ -9,7 +9,7 @@ import Select from '@/components/ui/Select';
 import Textarea from '@/components/ui/Textarea';
 import { routes } from '@/constants/routes';
 
-import { createCommentSchema } from '../_lib/schemas';
+import { createCommentSchema, MAX_COMMENT_LENGTH } from '../_lib/schemas';
 import type { CommentAuthor } from '../_lib/types';
 
 interface CommentComposerProps {
@@ -19,8 +19,10 @@ interface CommentComposerProps {
   closedReason?: string | null;
   isSubmitting?: boolean;
   errorMessage?: string | null;
-  onPost: (comment: { content: string; taggedMemberId: number | null }) => void;
+  onPost: (comment: { content: string; taggedMemberId: number | null }) => void | Promise<void>;
 }
+
+const CHAR_COUNT_WARNING_THRESHOLD = 3500;
 
 /** "Ask a question or leave a comment" box with Zod validation and optional team-member tag. */
 export default function CommentComposer({
@@ -58,8 +60,13 @@ export default function CommentComposer({
     );
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  const charCount = draft.trim().length;
+  const showCharCount = charCount >= CHAR_COUNT_WARNING_THRESHOLD;
+  const overLimit = charCount > MAX_COMMENT_LENGTH;
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (isSubmitting) return;
     const numericTag = taggedId ? Number(taggedId) : null;
     const parsed = createCommentSchema.safeParse({
       content: draft,
@@ -70,9 +77,13 @@ export default function CommentComposer({
       return;
     }
     setValidationError(null);
-    onPost({ content: parsed.data.content, taggedMemberId: numericTag });
-    setDraft('');
-    setTaggedId('');
+    try {
+      await onPost({ content: parsed.data.content, taggedMemberId: numericTag });
+      setDraft('');
+      setTaggedId('');
+    } catch {
+      // Preserve draft & tag when posting fails; parent renders errorMessage.
+    }
   }
 
   return (
@@ -95,13 +106,23 @@ export default function CommentComposer({
         rows={3}
         placeholder="Ask the campaign team a question…"
         value={draft}
+        invalid={Boolean(validationError) || overLimit}
         onChange={(event) => {
           setDraft(event.target.value);
           if (validationError) setValidationError(null);
         }}
         className="text-ui"
       />
-      {validationError ? <span className="text-meta text-danger">{validationError}</span> : null}
+      {validationError || showCharCount ? (
+        <div className="flex items-center justify-between gap-2 text-meta">
+          {validationError ? <span className="text-danger">{validationError}</span> : <span />}
+          {showCharCount ? (
+            <span className={overLimit ? 'font-medium text-danger' : 'text-slate'} translate="no">
+              {`${charCount.toLocaleString()} / ${MAX_COMMENT_LENGTH.toLocaleString()}`}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
       <div className="flex flex-wrap items-center gap-2.5">
         <Label htmlFor="comment-tag">Tag a team member</Label>
         <Select id="comment-tag" value={taggedId} onChange={(event) => setTaggedId(event.target.value)}>

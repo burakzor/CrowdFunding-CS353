@@ -29,7 +29,7 @@ interface BasicsSectionProps {
   onDeadlineChange: (value: string) => void;
 }
 
-/** Step 1: title, description, category, funding goal and deadline with live 60-day check. */
+/** Step 1: title, description, category, funding goal and deadline with live 1–59 day check. */
 export default function BasicsSection({
   title,
   description,
@@ -51,7 +51,7 @@ export default function BasicsSection({
   return (
     <Card as="section" className="flex flex-col gap-4">
       <SectionHeading step={1} title="Basics" />
-      <FormField id="title" label="Campaign title" hint={fieldErrors.title || 'Up to 120 characters.'}>
+      <FormField id="title" label="Campaign title" hint="Up to 120 characters." error={fieldErrors.title}>
         <Input
           id="title"
           name="title"
@@ -63,7 +63,7 @@ export default function BasicsSection({
           onChange={(event) => onTitleChange(event.target.value)}
         />
       </FormField>
-      <FormField id="desc" label="Description" hint={fieldErrors.description}>
+      <FormField id="desc" label="Description" error={fieldErrors.description}>
         <Textarea
           id="desc"
           name="description"
@@ -78,7 +78,8 @@ export default function BasicsSection({
         <FormField
           id="cat"
           label="Category"
-          hint={fieldErrors.categoryId || 'A subcategory also appears under its parent.'}
+          hint="A subcategory also appears under its parent."
+          error={fieldErrors.categoryId}
         >
           <Select
             id="cat"
@@ -98,7 +99,7 @@ export default function BasicsSection({
             ))}
           </Select>
         </FormField>
-        <FormField id="goal" label="Funding goal (USD)" hint={fieldErrors.fundingGoal}>
+        <FormField id="goal" label="Funding goal (USD)" error={fieldErrors.fundingGoal}>
           <Input
             id="goal"
             name="goal"
@@ -114,7 +115,7 @@ export default function BasicsSection({
         </FormField>
       </div>
       <div className="grid gap-3.5 sm:grid-cols-2">
-        <FormField id="end" label="Deadline" hint={fieldErrors.deadlineDate || 'Up to 60 days from today.'}>
+        <FormField id="end" label="Deadline" hint="Up to 59 days from today (1–59 days)." error={fieldErrors.deadlineDate}>
           <Input
             id="end"
             name="deadline"

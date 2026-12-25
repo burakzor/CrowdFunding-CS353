@@ -11,7 +11,7 @@ import { initialsFromName } from '@/lib/auth/schemas';
 import { avatarToneForId, formatShortDate } from '@/lib/campaigns/mappers';
 import { AppError } from '@/lib/http/app-error';
 
-import { useCampaignDetail, useCampaignTeam } from '@/hooks/useCampaignResources';
+import { useCampaignDetail, useCampaignGoals, useCampaignTeam } from '@/hooks/useCampaignResources';
 import CampaignSectionTabs from '../../_components/CampaignSectionTabs';
 import { useAddComment, useComments, useDeleteComment } from '../_lib/hooks/useComments';
 import type { CommentApiResponse } from '../_lib/schemas';
@@ -31,24 +31,55 @@ function formatRoleLabel(role: string) {
   return role.charAt(0).toUpperCase() + role.slice(1).toLowerCase();
 }
 
+function formatTags(tags: number[], teamByUserId: Map<number, CommentAuthor>): string {
+  return Array.from(new Set(tags))
+    .map((memberId) => {
+      const member = teamByUserId.get(memberId);
+      return member ? `@${member.name}` : `@user-${memberId}`;
+    })
+    .join(' ');
+}
+
 function buildThreads(
   comments: CommentApiResponse[],
   teamByUserId: Map<number, CommentAuthor>,
   viewerUserId: number | null,
   viewerIsAdmin: boolean,
+  viewerIsManager: boolean,
   campaignOwnerId: number,
 ): CommentThread[] {
-  const byParent = new Map<number, CommentApiResponse[]>();
+  const byId = new Map<number, CommentApiResponse>(comments.map((c) => [c.commentId, c]));
+  const byRoot = new Map<number, CommentApiResponse[]>();
   const roots: CommentApiResponse[] = [];
+
+  function resolveRootId(comment: CommentApiResponse): number | null {
+    let currentParentId = comment.parentCommentId;
+    const visited = new Set<number>([comment.commentId]);
+    while (currentParentId !== null) {
+      if (visited.has(currentParentId)) return null;
+      visited.add(currentParentId);
+      const parent = byId.get(currentParentId);
+      if (!parent) return null;
+      if (parent.parentCommentId === null) return parent.commentId;
+      currentParentId = parent.parentCommentId;
+    }
+    return null;
+  }
 
   for (const comment of comments) {
     if (comment.parentCommentId === null) {
       roots.push(comment);
-    } else {
-      const bucket = byParent.get(comment.parentCommentId) ?? [];
-      bucket.push(comment);
-      byParent.set(comment.parentCommentId, bucket);
+      continue;
     }
+    const rootId = resolveRootId(comment);
+    if (rootId === null) {
+      // Defensive fallback: never drop an orphaned comment or skew the count.
+      roots.push(comment);
+      continue;
+    }
+    const bucket = byRoot.get(rootId) ?? [];
+    bucket.push(comment);
+    byRoot.set(rootId, bucket);
   }
 
   function toAuthor(comment: CommentApiResponse): CommentAuthor {
@@ -65,25 +96,28 @@ function buildThreads(
 
   function canDelete(comment: CommentApiResponse) {
     if (viewerUserId === null) return false;
-    return viewerIsAdmin || comment.userId === viewerUserId || viewerUserId === campaignOwnerId;
+    return (
+      viewerIsAdmin ||
+      viewerIsManager ||
+      comment.userId === viewerUserId ||
+      viewerUserId === campaignOwnerId
+    );
   }
 
   return roots.map((root) => {
-    const replies: CommentReply[] = (byParent.get(root.commentId) ?? []).map((reply) => ({
-      id: String(reply.commentId),
-      commentId: reply.commentId,
-      author: toAuthor(reply),
-      time: formatShortDate(reply.postedAt),
-      text: reply.content,
-      canDelete: canDelete(reply),
-    }));
+    const replies: CommentReply[] = (byRoot.get(root.commentId) ?? []).map((reply) => {
+      const replyTags = formatTags(reply.tags, teamByUserId);
+      return {
+        id: String(reply.commentId),
+        commentId: reply.commentId,
+        author: toAuthor(reply),
+        time: formatShortDate(reply.postedAt),
+        text: replyTags ? `${replyTags} ${reply.content}` : reply.content,
+        canDelete: canDelete(reply),
+      };
+    });
 
-    const taggedLabels = root.tags
-      .map((memberId) => {
-        const member = teamByUserId.get(memberId);
-        return member ? `@${member.name}` : `@user-${memberId}`;
-      })
-      .join(' ');
+    const taggedLabels = formatTags(root.tags, teamByUserId);
 
     return {
       id: String(root.commentId),
@@ -102,10 +136,12 @@ function buildThreads(
 export default function CampaignCommentsView({ campaignId }: CampaignCommentsViewProps) {
   const { data: me } = useMe();
   const { data: campaign, isLoading: loadingCampaign, error: campaignError } = useCampaignDetail(campaignId);
+  const { data: goals } = useCampaignGoals(campaignId);
   const { data: teamData } = useCampaignTeam(campaignId);
   const { data: comments, isLoading: loadingComments } = useComments(campaignId);
   const addMutation = useAddComment(campaignId);
   const deleteMutation = useDeleteComment(campaignId);
+  const [deletingCommentId, setDeletingCommentId] = useState<number | null>(null);
   const [mutationError, setMutationError] = useState<string | null>(null);
 
   if (loadingCampaign) {
@@ -137,6 +173,10 @@ export default function CampaignCommentsView({ campaignId }: CampaignCommentsVie
     role: formatRoleLabel(member.role),
   }));
 
+  const viewerIsManager =
+    Boolean(me) &&
+    (teamData ?? []).some((member) => member.userId === me?.userId && member.role.toUpperCase() === 'MANAGER');
+
   const teamByUserId = new Map<number, CommentAuthor>(teamAuthors.map((m) => [m.userId!, m]));
   const commentList = comments ?? [];
   const threads = buildThreads(
@@ -144,8 +184,10 @@ export default function CampaignCommentsView({ campaignId }: CampaignCommentsVie
     teamByUserId,
     me?.userId ?? null,
     me?.accountType === 'ADMIN',
+    viewerIsManager,
     campaign.creatorId,
   );
+  const visibleCommentCount = threads.reduce((total, thread) => total + 1 + thread.replies.length, 0);
 
   let commentsClosedReason: string | null = null;
   if (campaign.status === 'SUSPENDED') {
@@ -154,37 +196,37 @@ export default function CampaignCommentsView({ campaignId }: CampaignCommentsVie
     commentsClosedReason = 'Comments open once this campaign goes live.';
   }
 
-  function handlePost({ content, taggedMemberId }: { content: string; taggedMemberId: number | null }) {
+  async function handlePost({ content, taggedMemberId }: { content: string; taggedMemberId: number | null }) {
     setMutationError(null);
-    addMutation.mutate(
-      { content, tags: taggedMemberId ? [taggedMemberId] : [] },
-      {
-        onError: (error) => {
-          setMutationError(AppError.is(error) ? error.userMessage ?? 'Could not post comment.' : 'Could not post comment.');
-        },
-      },
-    );
+    try {
+      await addMutation.mutateAsync({ content, tags: taggedMemberId ? [taggedMemberId] : [] });
+    } catch (error) {
+      setMutationError(AppError.is(error) ? error.userMessage ?? 'Could not post comment.' : 'Could not post comment.');
+      throw error;
+    }
   }
 
-  function handleReply(parentCommentId: number, content: string) {
+  async function handleReply(parentCommentId: number, content: string) {
     setMutationError(null);
-    addMutation.mutate(
-      { content, parentCommentId },
-      {
-        onError: (error) => {
-          setMutationError(AppError.is(error) ? error.userMessage ?? 'Could not send reply.' : 'Could not send reply.');
-        },
-      },
-    );
+    try {
+      await addMutation.mutateAsync({ content, parentCommentId });
+    } catch (error) {
+      setMutationError(AppError.is(error) ? error.userMessage ?? 'Could not send reply.' : 'Could not send reply.');
+      throw error;
+    }
   }
 
-  function handleDelete(commentId: number) {
+  async function handleDelete(commentId: number) {
+    if (deletingCommentId !== null || deleteMutation.isPending) return;
     setMutationError(null);
-    deleteMutation.mutate(commentId, {
-      onError: (error) => {
-        setMutationError(AppError.is(error) ? error.userMessage ?? 'Could not delete comment.' : 'Could not delete comment.');
-      },
-    });
+    setDeletingCommentId(commentId);
+    try {
+      await deleteMutation.mutateAsync(commentId);
+    } catch (error) {
+      setMutationError(AppError.is(error) ? error.userMessage ?? 'Could not delete comment.' : 'Could not delete comment.');
+    } finally {
+      setDeletingCommentId(null);
+    }
   }
 
   return (
@@ -206,7 +248,13 @@ export default function CampaignCommentsView({ campaignId }: CampaignCommentsVie
           {`Ask the ${shortName(campaign.title)} team anything. Tag a team member to send them a notification.`}
         </p>
       </div>
-      <CampaignSectionTabs campaignId={campaign.campaignId} current="qa" commentCount={commentList.length} />
+      <CampaignSectionTabs
+        campaignId={campaign.campaignId}
+        current="qa"
+        commentCount={visibleCommentCount}
+        hasStretchGoals={(goals?.length ?? 0) > 0}
+        hasTeam={teamAuthors.length > 0}
+      />
       {loadingComments ? (
         <Card className="py-10 text-center text-sm text-slate">Loading comments…</Card>
       ) : (

@@ -7,43 +7,46 @@ import { useState } from 'react';
 import ButtonLink from '@/components/ui/ButtonLink';
 import { routes } from '@/constants/routes';
 import { useLogout, useMe } from '@/hooks/useAuth';
+import { useDismissableMenu } from '@/hooks/useDismissableMenu';
 import { initialsFromName } from '@/lib/auth/schemas';
 import { cn } from '@/lib/cn';
 
-interface AccountAvatarLinkProps {
-  /** Fallback name while `useMe` is loading. */
-  name: string;
-  /** Fallback initials while `useMe` is loading. */
-  initials: string;
-}
-
-const ACCOUNT_PATHS: string[] = [routes.myPledges, routes.myCampaigns, routes.profile];
+const ACCOUNT_PATHS: string[] = [routes.myPledges, routes.myCampaigns, routes.profile, routes.startCampaign];
 
 /**
- * Signed-in member avatar menu (or Log in link when signed out).
+ * Signed-in account avatar menu (or Log in link when signed out).
  * Reads live session via `useMe()` and supports real `POST /api/auth/logout`.
  */
-export default function AccountAvatarLink({ name, initials }: AccountAvatarLinkProps) {
+export default function AccountAvatarLink() {
   const pathname = usePathname();
   const router = useRouter();
   const { data: me, isLoading } = useMe();
   const logoutMutation = useLogout();
   const [menuOpen, setMenuOpen] = useState(false);
+  const { containerRef, triggerRef } = useDismissableMenu(menuOpen, () => setMenuOpen(false));
 
   const active = ACCOUNT_PATHS.includes(pathname);
 
-  if (!isLoading && !me) {
+  if (isLoading) {
     return (
-      <div className="hidden nav:block">
-        <ButtonLink href={routes.login} variant="secondary" size="sm">
-          Log in
-        </ButtonLink>
-      </div>
+      <div
+        aria-hidden="true"
+        className="size-11 animate-pulse rounded-full bg-subtle"
+      />
     );
   }
 
-  const displayName = me?.fullName ?? name;
-  const displayInitials = me ? initialsFromName(me.fullName) : initials;
+  if (!me) {
+    return (
+      <ButtonLink href={routes.login} variant="secondary" size="sm">
+        Log in
+      </ButtonLink>
+    );
+  }
+
+  const isAdmin = me.accountType === 'ADMIN';
+  const displayName = me.fullName;
+  const displayInitials = initialsFromName(me.fullName);
 
   function handleLogout() {
     setMenuOpen(false);
@@ -55,8 +58,9 @@ export default function AccountAvatarLink({ name, initials }: AccountAvatarLinkP
   }
 
   return (
-    <div className="relative hidden nav:block">
+    <div ref={containerRef} className="relative">
       <button
+        ref={triggerRef}
         type="button"
         aria-label={`Account: ${displayName}`}
         aria-expanded={menuOpen}
@@ -77,33 +81,9 @@ export default function AccountAvatarLink({ name, initials }: AccountAvatarLinkP
         >
           <div className="flex flex-col border-b border-line px-3 py-2">
             <strong className="truncate text-sm text-ink">{displayName}</strong>
-            {me ? <span className="truncate text-meta text-slate">{`@${me.userName}`}</span> : null}
+            <span className="truncate text-meta text-slate">{`@${me.userName}`}</span>
           </div>
-          <Link
-            role="menuitem"
-            href={routes.myPledges}
-            onClick={() => setMenuOpen(false)}
-            className="rounded-lg px-3 py-2 text-sm font-medium text-ink no-underline hover:bg-mist hover:text-primary"
-          >
-            My pledges
-          </Link>
-          <Link
-            role="menuitem"
-            href={routes.myCampaigns}
-            onClick={() => setMenuOpen(false)}
-            className="rounded-lg px-3 py-2 text-sm font-medium text-ink no-underline hover:bg-mist hover:text-primary"
-          >
-            My campaigns
-          </Link>
-          <Link
-            role="menuitem"
-            href={routes.profile}
-            onClick={() => setMenuOpen(false)}
-            className="rounded-lg px-3 py-2 text-sm font-medium text-ink no-underline hover:bg-mist hover:text-primary"
-          >
-            Profile &amp; invites
-          </Link>
-          {me?.accountType === 'ADMIN' ? (
+          {isAdmin ? (
             <Link
               role="menuitem"
               href={routes.adminReview}
@@ -112,7 +92,42 @@ export default function AccountAvatarLink({ name, initials }: AccountAvatarLinkP
             >
               Admin panel
             </Link>
-          ) : null}
+          ) : (
+            <>
+              <Link
+                role="menuitem"
+                href={routes.startCampaign}
+                onClick={() => setMenuOpen(false)}
+                className="rounded-lg px-3 py-2 text-sm font-medium text-ink no-underline hover:bg-mist hover:text-primary"
+              >
+                Start a campaign
+              </Link>
+              <Link
+                role="menuitem"
+                href={routes.myPledges}
+                onClick={() => setMenuOpen(false)}
+                className="rounded-lg px-3 py-2 text-sm font-medium text-ink no-underline hover:bg-mist hover:text-primary"
+              >
+                My pledges
+              </Link>
+              <Link
+                role="menuitem"
+                href={routes.myCampaigns}
+                onClick={() => setMenuOpen(false)}
+                className="rounded-lg px-3 py-2 text-sm font-medium text-ink no-underline hover:bg-mist hover:text-primary"
+              >
+                My campaigns
+              </Link>
+              <Link
+                role="menuitem"
+                href={routes.profile}
+                onClick={() => setMenuOpen(false)}
+                className="rounded-lg px-3 py-2 text-sm font-medium text-ink no-underline hover:bg-mist hover:text-primary"
+              >
+                Profile &amp; invites
+              </Link>
+            </>
+          )}
           <button
             type="button"
             role="menuitem"

@@ -42,10 +42,11 @@ export default function FeaturedCampaignCard() {
     );
   }
 
+  const days = campaign.daysLeft ?? 0;
   const stats = [
     { value: formatCurrency(campaign.currentAmount), label: `of ${formatCurrency(campaign.fundingGoal)} goal` },
-    { value: formatNumber(campaign.backerCount), label: 'backers' },
-    { value: String(campaign.daysLeft ?? 0), label: 'days to go' },
+    { value: formatNumber(campaign.backerCount), label: campaign.backerCount === 1 ? 'backer' : 'backers' },
+    { value: String(days), label: days === 1 ? 'day to go' : 'days to go' },
   ];
 
   return (

@@ -43,6 +43,13 @@ export default function AddressForm({ initialAddress }: AddressFormProps) {
       onSuccess: () => setSaved(true),
       onError: (error) => {
         if (AppError.is(error)) {
+          const nextFields: Record<string, string> = {};
+          for (const item of error.fieldErrors) {
+            nextFields[item.field] = item.message;
+          }
+          if (Object.keys(nextFields).length > 0) {
+            setFieldErrors(nextFields);
+          }
           setFormError(error.userMessage ?? 'Could not save shipping address.');
           return;
         }
@@ -93,9 +100,12 @@ export default function AddressForm({ initialAddress }: AddressFormProps) {
               onChange={(event) => {
                 setCity(event.target.value);
                 setSaved(false);
-                if (fieldErrors.street || fieldErrors.city) setFieldErrors({});
+                if (fieldErrors.street || fieldErrors.city) {
+                  setFieldErrors((prev) => ({ ...prev, street: '', city: '' }));
+                }
               }}
             />
+            {fieldErrors.city ? <span className="text-meta text-danger">{fieldErrors.city}</span> : null}
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="address-postal">Postal code</Label>
@@ -108,9 +118,12 @@ export default function AddressForm({ initialAddress }: AddressFormProps) {
               onChange={(event) => {
                 setPostalCode(event.target.value);
                 setSaved(false);
-                if (fieldErrors.street || fieldErrors.postalCode) setFieldErrors({});
+                if (fieldErrors.street || fieldErrors.postalCode) {
+                  setFieldErrors((prev) => ({ ...prev, street: '', postalCode: '' }));
+                }
               }}
             />
+            {fieldErrors.postalCode ? <span className="text-meta text-danger">{fieldErrors.postalCode}</span> : null}
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="address-country">Country</Label>
@@ -123,9 +136,12 @@ export default function AddressForm({ initialAddress }: AddressFormProps) {
               onChange={(event) => {
                 setCountry(event.target.value);
                 setSaved(false);
-                if (fieldErrors.street || fieldErrors.country) setFieldErrors({});
+                if (fieldErrors.street || fieldErrors.country) {
+                  setFieldErrors((prev) => ({ ...prev, street: '', country: '' }));
+                }
               }}
             />
+            {fieldErrors.country ? <span className="text-meta text-danger">{fieldErrors.country}</span> : null}
           </div>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1">

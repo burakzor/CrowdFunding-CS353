@@ -26,9 +26,8 @@ export function useLogin() {
   return useMutation({
     mutationFn: login,
     onSuccess: (user) => {
+      queryClient.clear();
       queryClient.setQueryData(queryKeys.me.all, user);
-      queryClient.invalidateQueries({ queryKey: queryKeys.wallet.all });
-      queryClient.invalidateQueries({ queryKey: queryKeys.notifications.all });
     },
   });
 }
@@ -38,9 +37,8 @@ export function useRegister() {
   return useMutation({
     mutationFn: register,
     onSuccess: (user) => {
+      queryClient.clear();
       queryClient.setQueryData(queryKeys.me.all, user);
-      queryClient.invalidateQueries({ queryKey: queryKeys.wallet.all });
-      queryClient.invalidateQueries({ queryKey: queryKeys.notifications.all });
     },
   });
 }
@@ -50,11 +48,8 @@ export function useLogout() {
   return useMutation({
     mutationFn: logout,
     onSuccess: () => {
+      queryClient.clear();
       queryClient.setQueryData(queryKeys.me.all, null);
-      queryClient.removeQueries({ queryKey: queryKeys.wallet.all });
-      queryClient.removeQueries({ queryKey: queryKeys.notifications.all });
-      queryClient.removeQueries({ queryKey: queryKeys.pledges.all });
-      queryClient.removeQueries({ queryKey: queryKeys.admin.reviewQueue });
     },
   });
 }

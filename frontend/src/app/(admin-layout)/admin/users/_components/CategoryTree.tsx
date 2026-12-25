@@ -10,9 +10,11 @@ import { cn } from '@/lib/cn';
 interface CategoryTreeProps {
   categories: FlatCategory[];
   isBusy?: boolean;
-  onRename: (categoryId: number, name: string, parentCategoryId: number | null) => void;
+  onRename: (categoryId: number, name: string, parentCategoryId: number | null) => Promise<boolean>;
   onDelete: (categoryId: number) => void;
 }
+
+const MAX_CATEGORY_NAME_LENGTH = 50;
 
 /** Two-level live category list with inline rename and delete actions. */
 export default function CategoryTree({ categories, isBusy, onRename, onDelete }: CategoryTreeProps) {
@@ -40,16 +42,18 @@ export default function CategoryTree({ categories, isBusy, onRename, onDelete }:
             {editing ? (
               <form
                 className="flex flex-1 items-center gap-2"
-                onSubmit={(event) => {
+                onSubmit={async (event) => {
                   event.preventDefault();
-                  const trimmed = draftName.trim();
-                  if (!trimmed) return;
-                  onRename(category.categoryId, trimmed, category.parentCategoryId);
-                  setEditingId(null);
+                  if (isBusy) return;
+                  const saved = await onRename(category.categoryId, draftName, category.parentCategoryId);
+                  if (saved) {
+                    setEditingId((current) => (current === category.categoryId ? null : current));
+                  }
                 }}
               >
                 <Input
                   value={draftName}
+                  maxLength={MAX_CATEGORY_NAME_LENGTH}
                   aria-label="Edit category name"
                   onChange={(event) => setDraftName(event.target.value)}
                   className="h-9 flex-1"
@@ -57,7 +61,13 @@ export default function CategoryTree({ categories, isBusy, onRename, onDelete }:
                 <Button type="submit" size="sm" disabled={isBusy}>
                   Save
                 </Button>
-                <Button type="button" variant="secondary" size="sm" onClick={() => setEditingId(null)}>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={isBusy}
+                  onClick={() => setEditingId(null)}
+                >
                   Cancel
                 </Button>
               </form>

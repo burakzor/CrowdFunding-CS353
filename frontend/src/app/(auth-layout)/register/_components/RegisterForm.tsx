@@ -4,12 +4,14 @@ import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 
 import Button from '@/components/ui/Button';
+import Label from '@/components/ui/Label';
 import { routes } from '@/constants/routes';
 import { useRegister } from '@/hooks/useAuth';
 import { collectFieldErrors, registerFormSchema } from '@/lib/auth/schemas';
 import { AppError } from '@/lib/http/app-error';
 
 import CheckboxField from '../../_components/CheckboxField';
+import PasswordInput from '../../_components/PasswordInput';
 
 import PasswordStrengthField from './PasswordStrengthField';
 import TextField from './TextField';
@@ -170,20 +172,25 @@ export default function RegisterForm() {
         }}
       />
 
-      <TextField
-        id="reg-pass2"
-        name="confirmPassword"
-        type="password"
-        label="Confirm password"
-        autoComplete="new-password"
-        placeholder="Repeat your password"
-        value={confirmPassword}
-        error={fieldErrors.confirmPassword}
-        onChange={(value) => {
-          setConfirmPassword(value);
-          clearField('confirmPassword');
-        }}
-      />
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="reg-pass2" variant="form">
+          Confirm password
+        </Label>
+        <PasswordInput
+          id="reg-pass2"
+          name="confirmPassword"
+          autoComplete="new-password"
+          placeholder="Repeat your password"
+          value={confirmPassword}
+          invalid={Boolean(fieldErrors.confirmPassword)}
+          toggleSubject="confirm password"
+          onChange={(value) => {
+            setConfirmPassword(value);
+            clearField('confirmPassword');
+          }}
+        />
+        {fieldErrors.confirmPassword ? <span className="text-meta text-danger">{fieldErrors.confirmPassword}</span> : null}
+      </div>
 
       <div className="flex flex-col gap-1.5">
         <CheckboxField

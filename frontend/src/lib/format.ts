@@ -13,9 +13,16 @@ const CENTS = new Intl.NumberFormat('en-US', {
 
 const PLAIN_NUMBER = new Intl.NumberFormat('en-US');
 
-/** `$99,940` */
+/** `$99,940` for whole dollars, `$10.10` when non-zero cents are present. */
 export function formatCurrency(amount: number) {
-  return WHOLE_DOLLARS.format(amount);
+  if (Number.isInteger(amount)) {
+    return WHOLE_DOLLARS.format(amount);
+  }
+  const roundedCents = Math.round(amount * 100);
+  if (roundedCents === 0) {
+    return WHOLE_DOLLARS.format(0);
+  }
+  return roundedCents % 100 === 0 ? WHOLE_DOLLARS.format(roundedCents / 100) : CENTS.format(amount);
 }
 
 /** `$1,130.00` (wallet balances, pledge totals) */
