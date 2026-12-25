@@ -106,7 +106,7 @@ class CampaignApiTest {
     @Test
     void creatorProfileUsesPublicCampaignsEvenWhenViewedByTheOwner() throws Exception {
         var published = new CampaignResponse(12, 2, 1, "Lamp", "Desk lamp", BigDecimal.TEN, "SUCCESSFUL",
-                null, BigDecimal.TEN, 1L, 100, 0, "Tech", null, "maker", null, 1L, null);
+                null, null, BigDecimal.TEN, 1L, 100, 0, "Tech", null, "maker", null, 1L, null);
         when(campaigns.publicCampaigns(2)).thenReturn(List.of(published));
 
         mvc.perform(get("/api/creators/2/campaigns")).andExpect(status().isOk())
@@ -208,6 +208,16 @@ class CampaignApiTest {
         mvc.perform(post("/api/campaigns/9/tiers").with(member(2)).contentType(APPLICATION_JSON)
                 .content(TIER.replace("10.50", "-1"))).andExpect(status().isBadRequest());
         verifyNoInteractions(rewards, campaigns);
+    }
+
+    @Test
+    void reviewRequiresAJsonBoolean() throws Exception {
+        for (String value : new String[]{"2", "-1", "0", "1", "\"true\"", "\"false\"", "null"}) {
+            mvc.perform(post("/api/admin/campaigns/9/review").with(admin()).contentType(APPLICATION_JSON)
+                            .content("{\"approve\":" + value + ",\"reason\":\"reason\"}"))
+                    .andExpect(status().isBadRequest());
+        }
+        verify(campaigns, never()).review(anyInt(), anyInt(), any());
     }
 
     @Test

@@ -21,7 +21,9 @@ CREATE TABLE Pledge ( -- candidate key: (backer_id, campaign_id)
     CONSTRAINT chk_pledge_status
         CHECK (status IN ('HELD', 'CAPTURED', 'REFUNDED')),
     -- Target for the Answers foreign key (constraint K3).
-    CONSTRAINT uq_pledge_tier UNIQUE (backer_id, campaign_id, tier_no)
+    CONSTRAINT uq_pledge_tier UNIQUE (backer_id, campaign_id, tier_no),
+    CONSTRAINT chk_pledge_finite
+        CHECK (amount < 'Infinity'::NUMERIC)
 );
 
 CREATE INDEX idx_pledge_campaign_tier ON Pledge (campaign_id, tier_no);
@@ -49,8 +51,8 @@ CREATE INDEX idx_referral_campaign ON Referral (campaign_id);
 CREATE TABLE Payout ( -- candidate keys: payout_id, campaign_id
     payout_id    SERIAL,
     campaign_id  INT NOT NULL,
-    gross_amount NUMERIC(12,2) NOT NULL,
-    platform_fee NUMERIC(12,2) NOT NULL,
+    gross_amount NUMERIC(22,2) NOT NULL,
+    platform_fee NUMERIC(22,2) NOT NULL,
     payout_date  TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT pk_payout PRIMARY KEY (payout_id),
     CONSTRAINT uq_payout_campaign UNIQUE (campaign_id),
@@ -58,5 +60,7 @@ CREATE TABLE Payout ( -- candidate keys: payout_id, campaign_id
         REFERENCES Campaign(campaign_id),
     CONSTRAINT chk_payout_gross_positive CHECK (gross_amount > 0),
     CONSTRAINT chk_payout_fee_nonnegative CHECK (platform_fee >= 0),
-    CONSTRAINT chk_payout_fee_le_gross CHECK (platform_fee <= gross_amount)
+    CONSTRAINT chk_payout_fee_le_gross CHECK (platform_fee <= gross_amount),
+    CONSTRAINT chk_payout_finite
+        CHECK (gross_amount < 'Infinity'::NUMERIC AND platform_fee < 'Infinity'::NUMERIC)
 );

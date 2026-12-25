@@ -42,9 +42,15 @@ public class WalletService {
 
     @Transactional
     public WalletResponse deposit(int memberId, BigDecimal amount) {
-        return walletRepository.deposit(memberId, amount)
-                .map(WalletService::toResponse)
-                .orElseThrow(WalletService::walletNotFound);
+        var deposited = walletRepository.deposit(memberId, amount);
+        if (deposited.isPresent()) {
+            return toResponse(deposited.get());
+        }
+        if (walletRepository.findByMember(memberId).isEmpty()) {
+            throw walletNotFound();
+        }
+        throw new BusinessRuleException("WALLET_BALANCE_LIMIT_EXCEEDED",
+                "A deposit cannot bring the total balance including holds above 9,999,999,999.99");
     }
 
     @Transactional(readOnly = true)

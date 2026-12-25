@@ -2,6 +2,7 @@ package com.crowdfunding.backend.features.reward.service;
 
 import com.crowdfunding.backend.common.exception.BadRequestException;
 import com.crowdfunding.backend.common.exception.ConflictException;
+import com.crowdfunding.backend.common.exception.NotFoundException;
 import com.crowdfunding.backend.features.campaign.service.CampaignService;
 import com.crowdfunding.backend.features.reward.dto.request.ItemRequest;
 import com.crowdfunding.backend.features.reward.dto.request.TierRequest;
@@ -36,6 +37,9 @@ public class RewardService {
     @Transactional(readOnly = true)
     public List<TierResponse> tiers(int campaignId, AuthUser user, Integer regionId) {
         campaignService.readable(campaignId, user);
+        if (regionId != null && !rewardRepository.regionExists(regionId)) {
+            throw new NotFoundException("SHIPPING_REGION_NOT_FOUND", "Shipping region not found");
+        }
         return rewardRepository.tiers(campaignId, regionId == null ? 0 : regionId);
     }
 

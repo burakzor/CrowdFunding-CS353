@@ -227,6 +227,64 @@ class PledgeFlowTests {
     }
 
     @Test
+    void tiersRejectUnknownRegionsEvenForDigitalRewards() throws Exception {
+        mvc.perform(get("/api/campaigns/1/tiers")).andExpect(status().isOk());
+        mvc.perform(get("/api/campaigns/1/tiers").param("regionId", "1")).andExpect(status().isOk());
+        for (String region : new String[]{"99999", "0", "-1"}) {
+            mvc.perform(get("/api/campaigns/1/tiers").param("regionId", region))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value("SHIPPING_REGION_NOT_FOUND"));
+        }
+    }
+
+    @Test
+    void tierMinimumPlusShippingMustFitOnePledgeInEveryDestination() throws Exception {
+        int itemId = jdbc.queryForObject("""
+                INSERT INTO RewardItem (campaign_id, name) VALUES (3, 'Box') RETURNING item_id
+                """, Map.of(), Integer.class);
+        jdbc.update("INSERT INTO PhysicalItem (item_id, weight) VALUES (:id, 1)", Map.of("id", itemId));
+        jdbc.update("""
+                INSERT INTO Ships (item_id, region_id, cost, estimated_delivery_date)
+                VALUES (:id, 1, 0, CURRENT_DATE + 60), (:id, 2, 0.01, CURRENT_DATE + 60)
+                """, Map.of("id", itemId));
+        String tier = """
+                {"title":"Box","minAmount":%s,"items":[{"itemId":%d,"quantity":2}]}
+                """;
+        mvc.perform(post("/api/campaigns/3/tiers").with(member(DENIZ)).contentType(MediaType.APPLICATION_JSON)
+                        .content(tier.formatted("9999999999.97", itemId)))
+                .andExpect(status().isCreated());
+        mvc.perform(post("/api/campaigns/3/tiers").with(member(DENIZ)).contentType(MediaType.APPLICATION_JSON)
+                        .content(tier.formatted("9999999999.98", itemId)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INVALID_REWARD_TIERS"));
+    }
+
+    @Test
+    void largeSettlementCreditsFullWalletsOnce() {
+        int id = insertOverdueCampaign("110.00");
+        jdbc.update("UPDATE Pledge SET amount = 6000000000 WHERE campaign_id = :id", Map.of("id", id));
+        jdbc.update("""
+                UPDATE Wallet w SET held_balance = (
+                    SELECT SUM(amount) FROM Pledge WHERE backer_id = w.member_id AND status = 'HELD'
+                ) WHERE member_id IN (:can, :zeynep)
+                """, Map.of("can", CAN, "zeynep", ZEYNEP));
+        jdbc.update("""
+                UPDATE Wallet SET balance = 9999999999.99 - held_balance WHERE member_id IN (:deniz, :elif)
+                """, Map.of("deniz", DENIZ, "elif", ELIF));
+
+        deadlineService.settle(id);
+        deadlineService.settle(id);
+
+        assertThat(campaignStatus(id)).isEqualTo("SUCCESSFUL");
+        assertThat(jdbc.queryForObject("SELECT gross_amount FROM Payout WHERE campaign_id = :id",
+                Map.of("id", id), BigDecimal.class)).isEqualByComparingTo("12000000000.00");
+        assertWallet(DENIZ, "21399999984.99", "15.00");
+        assertWallet(ELIF, "10119999896.99", "103.00");
+        assertWallet(CAN, "230.00", "10.00");
+        assertWallet(ZEYNEP, "1235.00", "565.00");
+    }
+
+    @Test
     void collectsFundedCampaignOnce() {
         int campaignId = insertOverdueCampaign("110.00");
         BigDecimal before = allMoney();
@@ -274,6 +332,9 @@ class PledgeFlowTests {
         mvc.perform(post("/api/admin/campaigns/1/suspend").with(admin())).andExpect(status().isNoContent());
 
         assertThat(campaignStatus(LAMP)).isEqualTo("SUSPENDED");
+        mvc.perform(get("/api/campaigns/1")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.suspendedAt").isNotEmpty())
+                .andExpect(jsonPath("$.daysLeft").value(0));
         assertWallet(ELIF, "752.00", "48.00");
         assertThat(count("Pledge", LAMP, "REFUNDED")).isEqualTo(3);
         assertThat(notifications(LAMP, "CAMPAIGN_SUSPENDED")).isEqualTo(5); // 3 backers, creator, 1 team member

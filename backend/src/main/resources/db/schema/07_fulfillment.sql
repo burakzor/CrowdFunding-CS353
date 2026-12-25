@@ -29,7 +29,9 @@ CREATE TABLE Shipment ( -- candidate keys: shipment_id, (backer_id, campaign_id)
             AND country IS NOT NULL)),
     -- Once a package leaves, it must have a ship date and an address.
     CONSTRAINT chk_shipment_sent CHECK (
-        status = 'PREPARING' OR (ship_date IS NOT NULL AND street IS NOT NULL))
+        status = 'PREPARING' OR (ship_date IS NOT NULL AND street IS NOT NULL)),
+    CONSTRAINT chk_delivery_chronology
+        CHECK (delivered_at IS NULL OR (delivered_at AT TIME ZONE 'UTC')::DATE >= ship_date)
 );
 
 CREATE INDEX idx_shipment_campaign ON Shipment (campaign_id);
