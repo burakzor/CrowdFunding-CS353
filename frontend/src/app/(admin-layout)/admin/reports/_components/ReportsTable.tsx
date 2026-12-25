@@ -7,26 +7,26 @@ import { formatShortDate } from '@/lib/format';
 
 import { REPORT_STATUS } from '../_lib/constants';
 import type { DeliveryReport } from '../_lib/schemas';
-import type { ReportFilter } from '../_lib/types';
-import { matchesFilter, reportNumber } from '../_lib/utils';
+import { reportNumber } from '../_lib/utils';
 
 interface ReportsTableProps {
+  /** The reports that match the current filter. */
   reports: DeliveryReport[];
-  filter: ReportFilter;
-  selectedId: number;
+  selectedId: number | null;
   onSelect: (id: number) => void;
 }
 
-export default function ReportsTable({ reports, filter, selectedId, onSelect }: ReportsTableProps) {
-  const visible = reports.filter((r) => matchesFilter(r, filter));
+export default function ReportsTable({ reports, selectedId, onSelect }: ReportsTableProps) {
+  if (reports.length === 0) {
+    return (
+      <Card as="section" padding="none" aria-label="Reports" className="min-w-0 grow-999 basis-155">
+        <p className="m-0 px-5 py-4 text-sm text-slate">No reports with this status.</p>
+      </Card>
+    );
+  }
 
   return (
     <Card as="section" padding="none" aria-label="Reports" className="min-w-0 grow-999 basis-155 overflow-x-auto">
-      {visible.length === 0 ? (
-        <p key="empty" className="m-0 px-5 py-4 text-sm text-slate">
-          No reports with this status.
-        </p>
-      ) : null}
       <Table className="min-w-155">
         <thead>
           <tr>
@@ -38,7 +38,7 @@ export default function ReportsTable({ reports, filter, selectedId, onSelect }: 
           </tr>
         </thead>
         <tbody>
-          {visible.map((report) => {
+          {reports.map((report) => {
             const selected = report.reportId === selectedId;
             const status = REPORT_STATUS[report.status];
             return (

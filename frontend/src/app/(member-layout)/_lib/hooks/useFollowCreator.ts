@@ -22,8 +22,9 @@ interface ToggleFollowInput {
 
 interface ToggleFollowOptions {
   /**
-   * Refetch GET /api/me/following afterwards (default). The Following page turns this off so an
-   * unfollowed row stays on screen, dimmed, and can be followed again.
+   * Refetch GET /api/me/following right away (default). The Following page turns this off so an
+   * unfollowed row stays on screen, dimmed, and can be followed again; the list is only marked stale
+   * and refetches the next time the page is opened.
    */
   refreshFollowingList?: boolean;
 }
@@ -48,7 +49,10 @@ export function useToggleFollow({ refreshFollowingList = true }: ToggleFollowOpt
     },
     onSettled: (_data, _error, { creatorId }) => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.creators.profile(creatorId) });
-      if (refreshFollowingList) void queryClient.invalidateQueries({ queryKey: queryKeys.me.following });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.me.following,
+        refetchType: refreshFollowingList ? 'active' : 'none',
+      });
     },
   });
 }

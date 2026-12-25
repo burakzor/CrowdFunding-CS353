@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 
 import InlineMessage from '@/components/ui/InlineMessage';
 import { routes } from '@/constants/routes';
-import { errorMessage, isUnauthorized } from '@/lib/http/error-message';
+import { errorMessage, isForbidden, isUnauthorized } from '@/lib/http/error-message';
 
 interface QueryErrorMessageProps {
   error: unknown;
@@ -15,7 +15,10 @@ interface QueryErrorMessageProps {
   className?: string;
 }
 
-/** Inline error for a failed query: a sign-in link on 401, otherwise the message and a retry button. */
+/**
+ * Inline error for a failed query: a sign-in link on 401, a "wrong account" note on 403 (retrying
+ * can't help), otherwise the message and a retry button.
+ */
 export default function QueryErrorMessage({ error, subject, onRetry, className }: QueryErrorMessageProps) {
   const pathname = usePathname();
   const loginHref = pathname ? routes.loginWithReturn(pathname) : routes.login;
@@ -26,6 +29,17 @@ export default function QueryErrorMessage({ error, subject, onRetry, className }
         <span>{`Log in to see ${subject}.`}</span>
         <Link href={loginHref} className="font-semibold no-underline">
           Log in
+        </Link>
+      </InlineMessage>
+    );
+  }
+
+  if (isForbidden(error)) {
+    return (
+      <InlineMessage key="forbidden" tone="error" className={className}>
+        <span>{`Your account doesn’t have access to ${subject}.`}</span>
+        <Link href={loginHref} className="font-semibold no-underline">
+          Switch account
         </Link>
       </InlineMessage>
     );

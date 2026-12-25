@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 import { useWallet } from '@/app/(member-layout)/_lib/hooks/useWallet';
+import QueryErrorMessage from '@/components/features/QueryErrorMessage';
 import InlineMessage from '@/components/ui/InlineMessage';
 import { routes } from '@/constants/routes';
 import { useMe } from '@/hooks/useAuth';
@@ -16,6 +17,7 @@ import { useReferrer, useRegions, useShippingOptions, useTiers } from '../_lib/h
 import type { PledgeCampaign, PledgeInput } from '../_lib/schemas';
 import type { ConfirmState } from '../_lib/types';
 import {
+  addMoney,
   addressCheck,
   buildChecks,
   buildQuote,
@@ -36,14 +38,17 @@ import SelectedReward from './SelectedReward';
 interface PledgeFormProps {
   campaign: PledgeCampaign;
   tierNo: number;
+  /** Region picked on the campaign page (`?region=`); used if the tier ships there. */
+  initialRegionId: number | null;
   /** Member id from `?ref=`; sent with the pledge only if it resolves to a member. */
   referrerId: number | null;
 }
 
 /** Interactive pledge form: region, amount, live totals, wallet hold, server checks and confirmation. */
-export default function PledgeForm({ campaign, tierNo, referrerId }: PledgeFormProps) {
+export default function PledgeForm({ campaign, tierNo, initialRegionId, referrerId }: PledgeFormProps) {
   const router = useRouter();
   const { data: me } = useMe();
+  const isMember = me?.accountType === 'MEMBER';
   const { campaignId } = campaign;
   const [pickedRegion, setPickedRegion] = useState<number | null>(null);
   // null = follow the minimum for the selected region until the member types an amount.
@@ -51,30 +56,40 @@ export default function PledgeForm({ campaign, tierNo, referrerId }: PledgeFormP
 
   const regions = useRegions();
   const options = useShippingOptions(campaignId, tierNo);
-  const wallet = useWallet();
+  const wallet = useWallet({ enabled: isMember });
   const referrer = useReferrer(referrerId);
   const confirm = useConfirmPledge();
 
   const shippingOptions = options.data ?? [];
-  const regionId = pickedRegion ?? shippingOptions[0]?.regionId ?? null;
+  const defaultOption = shippingOptions.find((o) => o.regionId === initialRegionId) ?? shippingOptions[0];
+  // Without the options (request failed) any region works for a digital reward; the server checks the rest.
+  const fallbackRegion = options.isError ? regions.data?.[0]?.regionId : undefined;
+  const regionId = pickedRegion ?? defaultOption?.regionId ?? fallbackRegion ?? null;
   const tiers = useTiers(campaignId, regionId);
   const tier = tiers.data?.find((t) => t.tierNo === tierNo);
 
   const option = shippingOptions.find((o) => o.regionId === regionId);
   const shipCost = option?.shippingCost ?? 0;
-  const minimum = (tier?.minAmount ?? 0) + shipCost;
+  const minimum = addMoney(tier?.minAmount ?? 0, shipCost);
   const amountValue = amountText ?? String(minimum);
-  const amount = parseAmount(amountValue);
+  const { amount, error: amountError } = parseAmount(amountValue);
+  // Only members can check a pledge; signed out, the client-side checks stand in for it.
   const input: PledgeInput | null =
-    tier && regionId !== null && amount > 0 ? { campaignId, tierNo, regionId, amount } : null;
+    isMember && tier && regionId !== null && amount !== null ? { campaignId, tierNo, regionId, amount } : null;
   const check = usePledgeCheck(input);
 
+  if (!tier && tiers.isError) {
+    return <QueryErrorMessage error={tiers.error} subject="this reward" onRetry={() => void tiers.refetch()} />;
+  }
   if (!tier) {
     return <p className="m-0 text-sm text-slate">Loading the reward…</p>;
   }
 
   const digital = isDigitalOnly(tier);
-  const ships = option !== undefined;
+  // A digital-only reward ships everywhere; otherwise it's unknown until the options have loaded.
+  let ships: boolean | null = null;
+  if (digital) ships = true;
+  else if (options.data) ships = option !== undefined;
   const balance = wallet.data?.balance ?? null;
   const quote = buildQuote({ tier, ships, shipCost, amount, balance: balance ?? 0 });
   const deadline = deadlineLabel(campaign.deadline);
@@ -99,9 +114,10 @@ export default function PledgeForm({ campaign, tierNo, referrerId }: PledgeFormP
 
   let confirmState: ConfirmState = 'checking';
   if (confirm.isPending || confirm.isSuccess) confirmState = 'submitting';
-  else if (isUnauthorized(check.error) || isUnauthorized(wallet.error)) confirmState = 'signed-out';
+  else if (me === null || isUnauthorized(check.error) || isUnauthorized(wallet.error)) confirmState = 'signed-out';
+  else if (ships === null) confirmState = options.isError ? 'blocked' : 'checking';
   else if (serverResult) confirmState = serverResult.valid ? 'ready' : 'blocked';
-  else if (input === null || checks.some((c) => !c.ok)) confirmState = 'blocked';
+  else if (check.isError || amount === null || checks.some((c) => !c.ok)) confirmState = 'blocked';
   if (needsAddress && (confirmState === 'ready' || confirmState === 'checking')) confirmState = 'blocked';
 
   function handleConfirm() {
@@ -119,10 +135,26 @@ export default function PledgeForm({ campaign, tierNo, referrerId }: PledgeFormP
         <span>{errorMessage(confirm.error, 'The pledge could not be confirmed. Please try again.')}</span>
       </InlineMessage>
     );
+  } else if (options.isError && !digital) {
+    notice = (
+      <QueryErrorMessage
+        key="options-error"
+        error={options.error}
+        subject="the shipping options"
+        onRetry={() => void options.refetch()}
+      />
+    );
   } else if (check.isError && !isUnauthorized(check.error)) {
     notice = (
       <InlineMessage key="check-error" tone="error">
         <span>{errorMessage(check.error, 'The pledge could not be checked.')}</span>
+        <button
+          type="button"
+          onClick={() => void check.refetch()}
+          className="cursor-pointer border-0 bg-transparent p-0 font-semibold text-danger-ink underline"
+        >
+          Try again
+        </button>
       </InlineMessage>
     );
   } else if (needsAddress) {
@@ -147,6 +179,7 @@ export default function PledgeForm({ campaign, tierNo, referrerId }: PledgeFormP
             <RegionPicker
               regions={regions.data ?? []}
               options={shippingOptions}
+              optionsState={options.data ? 'ready' : options.isError ? 'failed' : 'loading'}
               selected={regionId}
               onSelect={(next) => setPickedRegion(next)}
             />
@@ -157,11 +190,12 @@ export default function PledgeForm({ campaign, tierNo, referrerId }: PledgeFormP
             value={amountValue}
             minimum={quote.minimum}
             rewardMinimum={tier.minAmount}
-            shipCost={quote.shipCost}
-            valid={quote.amount >= quote.minimum}
+            shipCost={ships === null ? null : quote.shipCost}
+            valid={quote.amount !== null && quote.amount >= quote.minimum}
+            error={amountError}
             onChange={(next) => setAmountText(next)}
             onPickMinimum={() => setAmountText(String(quote.minimum))}
-            onAdd={(add) => setAmountText(String(quote.amount + add))}
+            onAdd={(add) => setAmountText(String(addMoney(quote.amount ?? quote.minimum, add)))}
           />
         </PledgeSection>
         {referrer.data ? <ReferralNote referrerName={referrer.data.referrerName} campaignName={campaignName} /> : null}

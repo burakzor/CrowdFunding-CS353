@@ -1,14 +1,14 @@
 'use client';
 
-import Link from 'next/link';
-
 import { useToggleFollow } from '@/app/(member-layout)/_lib/hooks/useFollowCreator';
 import Avatar, { type AvatarTone } from '@/components/ui/Avatar';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
+import ButtonLink from '@/components/ui/ButtonLink';
 import { routes } from '@/constants/routes';
+import { useMe } from '@/hooks/useAuth';
 import { formatNumber } from '@/lib/format';
-import { errorMessage, isUnauthorized } from '@/lib/http/error-message';
+import { errorMessage } from '@/lib/http/error-message';
 
 interface CreatorHeroProps {
   creatorId: number;
@@ -24,7 +24,10 @@ interface CreatorHeroProps {
   liveCampaigns: number;
 }
 
-/** Creator header card: avatar, name, bio, stats and a Follow toggle (PUT/DELETE /api/creators/{id}/follow). */
+/**
+ * Creator header card: avatar, name, bio, stats and a Follow toggle (PUT/DELETE /api/creators/{id}/follow).
+ * Signed out, Follow links to the log-in page; administrators and the creator themself don't see it.
+ */
 export default function CreatorHero({
   creatorId,
   name,
@@ -37,7 +40,9 @@ export default function CreatorHero({
   publicCampaigns,
   liveCampaigns,
 }: CreatorHeroProps) {
+  const { data: me } = useMe();
   const toggle = useToggleFollow();
+  const canFollow = me?.accountType !== 'ADMIN' && me?.userId !== creatorId;
   const stats = [
     { label: 'Followers', value: formatNumber(followerCount) },
     { label: 'Public campaigns', value: formatNumber(publicCampaigns) },
@@ -65,34 +70,43 @@ export default function CreatorHero({
           ))}
         </dl>
       </div>
-      <div className="flex flex-col items-end gap-2">
-        <Button
-          variant={following ? 'tint' : 'dark'}
-          size="lg"
-          aria-pressed={following}
-          disabled={toggle.isPending}
-          onClick={() => toggle.mutate({ creatorId, follow: !following })}
-          className="min-w-35"
-        >
-          {following ? 'Following' : 'Follow'}
-        </Button>
-        {toggle.error && isUnauthorized(toggle.error) ? (
-          <span key="signed-out" className="text-meta text-slate">
-            <Link href={routes.loginWithReturn(routes.creator(creatorId))} className="font-semibold no-underline">
-              Log in
-            </Link>
-            <span> to follow creators</span>
-          </span>
-        ) : toggle.error ? (
-          <span key="error" role="alert" className="text-meta text-danger">
-            {errorMessage(toggle.error, 'Couldn’t update your follow. Please try again.')}
-          </span>
-        ) : (
-          <span key="hint" className="text-meta text-slate">
-            {following ? 'You’ll be notified when they launch' : 'Get notified about new campaigns'}
-          </span>
-        )}
-      </div>
+      {canFollow ? (
+        <div className="flex flex-col items-end gap-2">
+          {me === null ? (
+            <ButtonLink
+              key="log-in"
+              href={routes.loginWithReturn(routes.creator(creatorId))}
+              variant="dark"
+              size="lg"
+              aria-label={`Follow ${name}: log in first`}
+              className="min-w-35"
+            >
+              Follow
+            </ButtonLink>
+          ) : (
+            <Button
+              key="toggle"
+              variant={following ? 'tint' : 'dark'}
+              size="lg"
+              aria-pressed={following}
+              disabled={!me || toggle.isPending}
+              onClick={() => toggle.mutate({ creatorId, follow: !following })}
+              className="min-w-35"
+            >
+              {following ? 'Following' : 'Follow'}
+            </Button>
+          )}
+          {toggle.error ? (
+            <span key="error" role="alert" className="text-meta text-danger">
+              {errorMessage(toggle.error, 'Couldn’t update your follow. Please try again.')}
+            </span>
+          ) : (
+            <span key="hint" className="text-meta text-slate">
+              {following ? 'You’ll be notified when they launch' : 'Get notified about new campaigns'}
+            </span>
+          )}
+        </div>
+      ) : null}
     </section>
   );
 }

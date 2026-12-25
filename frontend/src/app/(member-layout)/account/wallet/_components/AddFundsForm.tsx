@@ -1,21 +1,18 @@
 'use client';
 
-import Link from 'next/link';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useRef, useState } from 'react';
 
+import { amountTextSchema } from '@/app/(member-layout)/_lib/schemas';
 import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
 import InlineMessage from '@/components/ui/InlineMessage';
 import Label from '@/components/ui/Label';
-import { routes } from '@/constants/routes';
-import { useMe } from '@/hooks/useAuth';
 import { cn } from '@/lib/cn';
 import { errorMessage } from '@/lib/http/error-message';
 import { formatCurrencyCents } from '@/lib/format';
 
 import { ADD_FUNDS_PRESETS, DEFAULT_ADD_AMOUNT } from '../_lib/constants';
 import { useDeposit } from '../_lib/hooks/useDeposit';
-import { depositAmountSchema } from '../_lib/schemas';
 
 function submitLabel(value: number | null, pending: boolean) {
   if (pending) return 'Adding funds…';
@@ -23,46 +20,38 @@ function submitLabel(value: number | null, pending: boolean) {
   return value === null ? 'Add funds to wallet' : `Add ${formatCurrencyCents(value)} to wallet`;
 }
 
-/**
- * "Add funds" panel: preset amounts, a custom amount and the simulated test card (POST /api/wallet/deposits).
- * Signed out, it shows a log-in prompt instead of a form that could only fail with 401.
- */
+/** "Add funds" panel: preset amounts, a custom amount and the simulated test card (POST /api/wallet/deposits). */
 export default function AddFundsForm() {
-  const { data: me } = useMe();
   const [amount, setAmount] = useState(DEFAULT_ADD_AMOUNT);
   const [added, setAdded] = useState<number | null>(null);
   const deposit = useDeposit();
-  const parsed = depositAmountSchema.safeParse(amount);
+  // `isPending` only changes on the next render; the ref also stops a second click before that.
+  const sending = useRef(false);
+  const parsed = amountTextSchema.safeParse(amount);
   const value = parsed.success ? parsed.data : null;
   const inputError = !parsed.success && amount.trim() ? (parsed.error.issues[0]?.message ?? 'Enter a valid amount.') : null;
 
   function changeAmount(next: string) {
     setAmount(next);
     setAdded(null);
+    // Clear the last failure; a running deposit keeps its state so it can't be sent twice.
+    if (!deposit.isPending) deposit.reset();
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (value === null) return;
-    deposit.mutate(value, { onSuccess: () => setAdded(value) });
-  }
-
-  if (me === null) {
-    return (
-      <Card as="section" key="signed-out" className="flex min-w-0 flex-col gap-4">
-        <h2 className="m-0 font-display text-xl font-bold">Add funds</h2>
-        <InlineMessage>
-          <span>Log in to add funds to your wallet.</span>
-          <Link href={routes.loginWithReturn(routes.wallet)} className="font-semibold no-underline">
-            Log in
-          </Link>
-        </InlineMessage>
-      </Card>
-    );
+    if (value === null || deposit.isPending || sending.current) return;
+    sending.current = true;
+    deposit.mutate(value, {
+      onSuccess: () => setAdded(value),
+      onSettled: () => {
+        sending.current = false;
+      },
+    });
   }
 
   return (
-    <Card as="section" key="form" className="flex min-w-0 flex-col">
+    <Card as="section" className="flex min-w-0 flex-col">
       <form className="flex flex-col gap-4" onSubmit={handleSubmit} noValidate>
         <h2 className="m-0 font-display text-xl font-bold">Add funds</h2>
         <div role="radiogroup" aria-label="Amount" className="grid grid-cols-4 gap-2">
@@ -97,8 +86,8 @@ export default function AddFundsForm() {
             </span>
             <input
               id="custom-amount"
-              type="number"
-              min={1}
+              type="text"
+              autoComplete="off"
               inputMode="decimal"
               value={amount}
               aria-invalid={inputError ? true : undefined}
@@ -120,7 +109,7 @@ export default function AddFundsForm() {
             <span className="text-meta text-slate">Test method — no charge is made</span>
           </div>
         </div>
-        <Button type="submit" size="xl" disabled={value === null || !me || deposit.isPending}>
+        <Button type="submit" size="xl" disabled={value === null || deposit.isPending}>
           {submitLabel(value, deposit.isPending)}
         </Button>
         {deposit.isError ? (

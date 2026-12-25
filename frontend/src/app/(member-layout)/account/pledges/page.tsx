@@ -1,4 +1,5 @@
 import AccountTabs from '@/app/(member-layout)/_components/AccountTabs';
+import MemberAccessGate from '@/app/(member-layout)/_components/MemberAccessGate';
 import PageTitle from '@/components/ui/PageTitle';
 
 import PledgesBrowser from './_components/PledgesBrowser';
@@ -11,8 +12,10 @@ export default function MyPledgesPage() {
         title="My pledges"
         description="Every campaign you backed — held, collected or released — with surveys and shipments."
       />
-      <AccountTabs current="pledges" />
-      <PledgesBrowser />
+      <MemberAccessGate description="Members follow the campaigns they backed here.">
+        <AccountTabs current="pledges" />
+        <PledgesBrowser />
+      </MemberAccessGate>
     </main>
   );
 }

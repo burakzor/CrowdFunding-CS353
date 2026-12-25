@@ -11,9 +11,10 @@ export function useReminders() {
   return useQuery({ queryKey: queryKeys.reminders.all, queryFn: fetchReminders });
 }
 
-/** The member's reminder on one campaign (`null` when none is set). */
-export function useCampaignReminder(campaignId: number) {
+/** The member's reminder on one campaign (`null` when none is set). Pass `enabled` only for members. */
+export function useCampaignReminder(campaignId: number, { enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({
+    enabled,
     queryKey: queryKeys.reminders.byCampaign(campaignId),
     queryFn: () => fetchCampaignReminder(campaignId),
   });

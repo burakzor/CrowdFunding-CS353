@@ -4,6 +4,7 @@ import { useUnreadCount } from '@/app/(member-layout)/_lib/hooks/useUnreadCount'
 import QueryErrorMessage from '@/components/features/QueryErrorMessage';
 import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
+import { useMe } from '@/hooks/useAuth';
 import { errorMessage } from '@/lib/http/error-message';
 
 import { useMarkAllNotificationsRead, useNotificationFeed } from '../_lib/hooks/useNotifications';
@@ -12,7 +13,8 @@ import NotificationItem from './NotificationItem';
 /** Notification feed (GET /api/notifications) with the unread counter, "Mark all as read" and paging. */
 export default function NotificationsPanel() {
   const feed = useNotificationFeed();
-  const unread = useUnreadCount().data ?? 0;
+  const { data: me } = useMe();
+  const unread = useUnreadCount({ enabled: me?.accountType === 'MEMBER' }).data ?? 0;
   const markAll = useMarkAllNotificationsRead();
   const notifications = feed.data?.pages.flatMap((page) => page.items) ?? [];
 

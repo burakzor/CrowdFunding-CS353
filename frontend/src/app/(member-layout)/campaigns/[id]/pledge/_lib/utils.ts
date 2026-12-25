@@ -1,5 +1,7 @@
+import { amountTextSchema } from '@/app/(member-layout)/_lib/schemas';
 import type { MemberAddress } from '@/lib/auth/schemas';
 import { formatCurrency, formatCurrencyCents, formatShortDate } from '@/lib/format';
+import { parseNumericId } from '@/lib/sample-data/campaigns';
 
 import type { PledgeCheckResult, PledgeConfirmation, PledgeRule, Tier, TierItem } from './schemas';
 import type { PledgeCheck, PledgeQuote } from './types';
@@ -65,30 +67,41 @@ export function resolveTier(tiers: Tier[], tierNo: number | null) {
   return tiers.find((tier) => tier.tierNo === tierNo) ?? tiers.find((tier) => !isSoldOut(tier)) ?? tiers[0];
 }
 
-/** A positive whole number from a URL parameter, or null. */
+/** An id the backend can hold (a positive 32-bit integer) from a URL parameter, or null. */
 export function parseIdParam(value: string | null) {
-  if (!value || !/^\d+$/.test(value)) return null;
-  const id = Number(value);
-  return id > 0 ? id : null;
+  return value ? parseNumericId(value) : null;
 }
 
-/** Parses the amount field; empty or invalid input counts as $0. */
-export function parseAmount(value: string) {
-  const amount = Number.parseFloat(value);
-  return Number.isFinite(amount) ? Math.round(amount * 100) / 100 : 0;
+/** Parses the amount field without rounding: 54.999 is an error, not $55. */
+export function parseAmount(value: string): { amount: number | null; error: string | null } {
+  const parsed = amountTextSchema.safeParse(value);
+  if (parsed.success) return { amount: parsed.data, error: null };
+  return { amount: null, error: parsed.error.issues[0]?.message ?? 'Enter a valid amount.' };
+}
+
+/** Adds dollar amounts in whole cents, so 55.29 + 10 is 65.29 and not 65.28999999999999. */
+export function addMoney(...amounts: number[]) {
+  return amounts.reduce((cents, amount) => cents + Math.round(amount * 100), 0) / 100;
 }
 
 interface QuoteInput {
   tier: Tier;
-  ships: boolean;
+  ships: boolean | null;
   shipCost: number;
-  amount: number;
+  amount: number | null;
   balance: number;
 }
 
 export function buildQuote({ tier, ships, shipCost, amount, balance }: QuoteInput): PledgeQuote {
-  const minimum = tier.minAmount + shipCost;
-  return { ships, shipCost, minimum, amount, extra: Math.max(0, amount - minimum), balanceAfter: balance - amount };
+  const minimum = addMoney(tier.minAmount, shipCost);
+  return {
+    ships,
+    shipCost,
+    minimum,
+    amount,
+    extra: amount === null ? null : Math.max(0, addMoney(amount, -minimum)),
+    balanceAfter: amount === null ? null : addMoney(balance, -amount),
+  };
 }
 
 interface CheckContext {
@@ -161,13 +174,14 @@ export function buildChecks(server: PledgeCheckResult | null, context: CheckCont
   }
 
   const { tier, quote, live, balance } = context;
-  const local: [PledgeRule, boolean][] = [
-    ['CAMPAIGN_NOT_LIVE', live],
-    ['TIER_NOT_SHIPPED', quote.ships],
-    ['AMOUNT_TOO_LOW', quote.amount >= quote.minimum],
-    ['TIER_SOLD_OUT', !isSoldOut(tier)],
-  ];
-  if (balance !== null) local.push(['INSUFFICIENT_BALANCE', quote.amount <= balance]);
+  const local: [PledgeRule, boolean][] = [['CAMPAIGN_NOT_LIVE', live]];
+  // Unknown shipping is neither passed nor failed, and the minimum depends on its cost.
+  if (quote.ships !== null) {
+    local.push(['TIER_NOT_SHIPPED', quote.ships]);
+    local.push(['AMOUNT_TOO_LOW', quote.amount !== null && quote.amount >= quote.minimum]);
+  }
+  local.push(['TIER_SOLD_OUT', !isSoldOut(tier)]);
+  if (balance !== null && quote.amount !== null) local.push(['INSUFFICIENT_BALANCE', quote.amount <= balance]);
   return local.map(([rule, ok]) => ({
     id: rule,
     ok,

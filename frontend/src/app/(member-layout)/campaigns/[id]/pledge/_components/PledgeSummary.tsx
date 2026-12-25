@@ -43,9 +43,9 @@ export default function PledgeSummary({
   onConfirm,
   notice,
 }: PledgeSummaryProps) {
-  const total = formatCurrencyCents(quote.amount);
-  const overdrawn = quote.balanceAfter < 0;
   const unknown = '—';
+  const total = quote.amount === null ? unknown : formatCurrencyCents(quote.amount);
+  const after = balance === null ? null : quote.balanceAfter;
 
   return (
     <aside
@@ -68,11 +68,11 @@ export default function PledgeSummary({
         </div>
         <div className="flex justify-between gap-3">
           <dt className="text-body">{`Shipping · ${shippingLabel}`}</dt>
-          <dd className="m-0">{quote.ships ? formatCurrencyCents(quote.shipCost) : '—'}</dd>
+          <dd className="m-0">{quote.ships ? formatCurrencyCents(quote.shipCost) : unknown}</dd>
         </div>
         <div className="flex justify-between gap-3">
           <dt className="text-body">Extra support</dt>
-          <dd className="m-0">{formatCurrencyCents(quote.extra)}</dd>
+          <dd className="m-0">{quote.extra === null ? unknown : formatCurrencyCents(quote.extra)}</dd>
         </div>
         <div className="flex justify-between gap-3 border-t border-line pt-2.5 text-base font-bold md:pt-3 md:text-lg">
           <dt>Total pledge</dt>
@@ -87,15 +87,15 @@ export default function PledgeSummary({
         </div>
         <div className="hidden justify-between gap-3 md:flex">
           <span className="text-body">Held for this pledge</span>
-          <span className="font-semibold">{`−${total}`}</span>
+          <span className="font-semibold">{quote.amount === null ? unknown : `−${total}`}</span>
         </div>
         <div className="flex justify-between gap-3">
           <span className="text-body">
             <span className="md:hidden">Available after hold</span>
             <span className="hidden md:inline">Available after</span>
           </span>
-          <span className={cn('font-bold', balance !== null && overdrawn ? 'text-danger' : 'text-primary')}>
-            {balance === null ? unknown : formatCurrencyCents(quote.balanceAfter)}
+          <span className={cn('font-bold', after !== null && after < 0 ? 'text-danger' : 'text-primary')}>
+            {after === null ? unknown : formatCurrencyCents(after)}
           </span>
         </div>
       </div>

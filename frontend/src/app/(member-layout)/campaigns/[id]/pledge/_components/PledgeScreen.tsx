@@ -2,6 +2,7 @@
 
 import { useSearchParams } from 'next/navigation';
 
+import MemberAccessGate from '@/app/(member-layout)/_components/MemberAccessGate';
 import QueryErrorMessage from '@/components/features/QueryErrorMessage';
 import ButtonLink from '@/components/ui/ButtonLink';
 import InlineMessage from '@/components/ui/InlineMessage';
@@ -22,11 +23,12 @@ const MAIN_CLASS = 'mx-auto flex w-full max-w-content flex-col gap-7 px-4 pt-4 p
 
 /**
  * Loads the campaign and its tiers, then renders the headers and the form for the tier from `?tier=`.
- * `?ref=<userId>` records the referring member. Render inside `<Suspense>` (reads search params).
+ * `?region=` is the region picked on the campaign page; `?ref=<userId>` records the referring member. Render inside `<Suspense>` (reads search params).
  */
 export default function PledgeScreen({ campaignId }: PledgeScreenProps) {
   const searchParams = useSearchParams();
   const tierNo = parseIdParam(searchParams.get('tier'));
+  const initialRegionId = parseIdParam(searchParams.get('region'));
   const referrerId = parseIdParam(searchParams.get('ref'));
   const campaign = useCampaign(campaignId);
   const tiers = useTiers(campaignId, null);
@@ -78,7 +80,18 @@ export default function PledgeScreen({ campaignId }: PledgeScreenProps) {
         <PledgeHeading campaignTitle={title} campaignHref={campaignHref} />
         {tier ? (
           // `key` resets the region and amount when the tier changes.
-          <PledgeForm key={tier.tierNo} campaign={campaign.data} tierNo={tier.tierNo} referrerId={referrerId} />
+          <MemberAccessGate
+            key={tier.tierNo}
+            description="Only member accounts have a wallet and can back campaigns."
+            allowSignedOut
+          >
+            <PledgeForm
+              campaign={campaign.data}
+              tierNo={tier.tierNo}
+              initialRegionId={initialRegionId}
+              referrerId={referrerId}
+            />
+          </MemberAccessGate>
         ) : (
           <InlineMessage>
             <span>This campaign has no reward tiers yet.</span>

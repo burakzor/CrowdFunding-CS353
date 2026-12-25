@@ -10,13 +10,13 @@ import { errorMessage } from '@/lib/http/error-message';
 
 import { SURVEY_TYPE_LABEL } from '../_lib/constants';
 import { useCreateSurvey } from '../_lib/hooks/useCreatorDashboard';
-import { type AnalyticsTier, SURVEY_LIMITS, SURVEY_QUESTION_TYPES, type SurveyQuestionType } from '../_lib/schemas';
-import type { SurveyDraftQuestion } from '../_lib/types';
+import { SURVEY_LIMITS, SURVEY_QUESTION_TYPES, type SurveyQuestionType } from '../_lib/schemas';
+import type { SurveyDraftQuestion, SurveyTier } from '../_lib/types';
 import { endOfDayIso, tomorrowDate } from '../_lib/utils';
 
 interface NewSurveyFormProps {
   campaignId: number;
-  tiers: AnalyticsTier[];
+  tiers: SurveyTier[];
   /** Called once the survey was created and sent to the tier's backers. */
   onSent: () => void;
 }
@@ -25,7 +25,9 @@ interface NewSurveyFormProps {
 export default function NewSurveyForm({ campaignId, tiers, onSent }: NewSurveyFormProps) {
   const create = useCreateSurvey();
   const [title, setTitle] = useState('');
-  const [tierNo, setTierNo] = useState(String(tiers[0]?.tierNo ?? ''));
+  const [pickedTier, setPickedTier] = useState<string | null>(null);
+  // Derived, so the default follows the tiers when they load or change.
+  const tierNo = pickedTier ?? String(tiers[0]?.tierNo ?? '');
   const [dueDate, setDueDate] = useState('');
   const [nextKey, setNextKey] = useState(2);
   const [questions, setQuestions] = useState<SurveyDraftQuestion[]>([{ key: 1, text: '', type: 'SHORT_TEXT' }]);
@@ -77,7 +79,7 @@ export default function NewSurveyForm({ campaignId, tiers, onSent }: NewSurveyFo
             name="tierNo"
             className="w-full"
             value={tierNo}
-            onChange={(event) => setTierNo(event.target.value)}
+            onChange={(event) => setPickedTier(event.target.value)}
           >
             {tiers.map((tier) => (
               <option key={tier.tierNo} value={tier.tierNo}>

@@ -40,6 +40,7 @@ function updateRows(feed: Feed | undefined, change: (row: MemberNotification) =>
 function useFeedMutation<TVariables, TData>(
   mutationFn: (variables: TVariables) => Promise<TData>,
   change: (variables: TVariables) => (row: MemberNotification) => MemberNotification | null,
+  { refetchFeed = false }: { refetchFeed?: boolean } = {},
 ) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -49,6 +50,7 @@ function useFeedMutation<TVariables, TData>(
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.notifications.unreadCount });
+      if (refetchFeed) void queryClient.invalidateQueries({ queryKey: FEED_KEY });
     },
   });
 }
@@ -66,6 +68,14 @@ export function useMarkAllNotificationsRead() {
   );
 }
 
+/**
+ * Removes the row at once, then refetches the loaded pages: on the server every later notification
+ * moves up one place, so the next page would otherwise skip one.
+ */
 export function useDeleteNotification() {
-  return useFeedMutation(deleteNotification, (id: number) => (row) => (row.notificationId === id ? null : row));
+  return useFeedMutation(
+    deleteNotification,
+    (id: number) => (row) => (row.notificationId === id ? null : row),
+    { refetchFeed: true },
+  );
 }

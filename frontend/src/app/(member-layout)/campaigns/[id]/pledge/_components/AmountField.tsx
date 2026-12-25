@@ -7,8 +7,11 @@ interface AmountFieldProps {
   value: string;
   minimum: number;
   rewardMinimum: number;
-  shipCost: number;
+  /** Null while it isn't known (options loading or failed). */
+  shipCost: number | null;
   valid: boolean;
+  /** Why the typed amount can't be used, e.g. more than two decimals. */
+  error: string | null;
   onChange: (value: string) => void;
   onPickMinimum: () => void;
   onAdd: (amount: number) => void;
@@ -24,11 +27,14 @@ export default function AmountField({
   rewardMinimum,
   shipCost,
   valid,
+  error,
   onChange,
   onPickMinimum,
   onAdd,
 }: AmountFieldProps) {
   const minLabel = formatCurrencyCents(minimum);
+  const rewardLabel = formatCurrency(rewardMinimum);
+  const shipLabel = shipCost === null ? null : formatCurrency(shipCost);
 
   return (
     <div className="flex flex-col gap-2.5 md:gap-3.5">
@@ -37,7 +43,9 @@ export default function AmountField({
           Pledge amount
         </label>
         <p id="pledge-amount-hint" className="m-0 hidden text-sm text-slate md:block">
-          {`At least ${minLabel} — the ${formatCurrency(rewardMinimum)} reward minimum plus ${formatCurrency(shipCost)} shipping. Anything above is extra support.`}
+          {shipLabel === null
+            ? `At least the ${rewardLabel} reward minimum plus shipping. Anything above is extra support.`
+            : `At least ${minLabel} — the ${rewardLabel} reward minimum plus ${shipLabel} shipping. Anything above is extra support.`}
         </p>
       </div>
       <div
@@ -57,13 +65,20 @@ export default function AmountField({
           inputMode="decimal"
           value={value}
           onChange={(event) => onChange(event.target.value)}
-          aria-describedby="pledge-amount-hint"
+          aria-describedby={error ? 'pledge-amount-hint pledge-amount-error' : 'pledge-amount-hint'}
           aria-invalid={!valid || undefined}
           className="min-w-0 flex-1 border-0 bg-transparent pl-1.5 font-display text-title-sm font-semibold text-ink outline-none md:text-2xl"
         />
       </div>
+      {error ? (
+        <span id="pledge-amount-error" role="status" className="text-meta text-danger">
+          {error}
+        </span>
+      ) : null}
       <span className="text-meta text-slate md:hidden">
-        {`At least ${minLabel} — ${formatCurrency(rewardMinimum)} reward + ${formatCurrency(shipCost)} shipping.`}
+        {shipLabel === null
+          ? `At least the ${rewardLabel} reward minimum plus shipping.`
+          : `At least ${minLabel} — ${rewardLabel} reward + ${shipLabel} shipping.`}
       </span>
       <div className="flex flex-wrap gap-1.5 md:gap-2">
         <button type="button" onClick={onPickMinimum} className={QUICK_BUTTON}>

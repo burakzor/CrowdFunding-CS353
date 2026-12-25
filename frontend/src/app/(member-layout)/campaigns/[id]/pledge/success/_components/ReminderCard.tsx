@@ -4,6 +4,7 @@ import {
   useCampaignReminder,
   useSetReminder,
 } from '@/app/(member-layout)/_lib/hooks/useReminders';
+import { hoursText, quickReminderHours } from '@/app/(member-layout)/_lib/utils';
 import Button from '@/components/ui/Button';
 import ButtonLink from '@/components/ui/ButtonLink';
 import { routes } from '@/constants/routes';
@@ -17,18 +18,17 @@ interface ReminderCardProps {
   deadline: string | null;
 }
 
-const SUGGESTED_HOURS = 48;
-
-/** Offers a 48-hour deadline reminder, or confirms the one already set. */
+/** Offers a deadline reminder (48 hours before, or less when time is short), or confirms the one already set. */
 export default function ReminderCard({ campaignId, campaignName, deadline }: ReminderCardProps) {
   const { data: reminder, isPending } = useCampaignReminder(campaignId);
   const save = useSetReminder();
+  const suggested = quickReminderHours(deadline);
 
   if (reminder) {
     return (
       <FollowUpCard
         title="Deadline reminder set"
-        description={`We’ll notify you ${reminder.hoursBefore} hours before ${campaignName} ends.`}
+        description={`We’ll notify you ${hoursText(reminder.hoursBefore)} before ${campaignName} ends.`}
         action={
           <ButtonLink href={routes.notifications} variant="secondary">
             Manage reminders
@@ -38,13 +38,16 @@ export default function ReminderCard({ campaignId, campaignName, deadline }: Rem
     );
   }
 
+  // Less than an hour left: a reminder is no longer possible.
+  if (suggested === null) return null;
+
   return (
     <FollowUpCard
       done={false}
       title="Get a deadline reminder"
       description={
         deadline
-          ? `We can notify you ${SUGGESTED_HOURS} hours before ${campaignName} ends.`
+          ? `We can notify you ${hoursText(suggested)} before ${campaignName} ends.`
           : `Get notified before ${campaignName} ends.`
       }
       action={
@@ -52,9 +55,9 @@ export default function ReminderCard({ campaignId, campaignName, deadline }: Rem
           <Button
             variant="secondary"
             disabled={isPending || save.isPending}
-            onClick={() => save.mutate({ campaignId, hoursBefore: SUGGESTED_HOURS })}
+            onClick={() => save.mutate({ campaignId, hoursBefore: suggested })}
           >
-            {`Remind me ${SUGGESTED_HOURS} hours before`}
+            {`Remind me ${hoursText(suggested)} before`}
           </Button>
           {save.isError ? (
             <span role="alert" className="text-meta text-danger">

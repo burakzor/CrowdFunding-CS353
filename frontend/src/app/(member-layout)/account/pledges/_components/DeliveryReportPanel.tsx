@@ -2,30 +2,45 @@
 
 import { useState } from 'react';
 
+import type { Pledge } from '@/app/(member-layout)/_lib/schemas';
 import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
 import Label from '@/components/ui/Label';
 import Textarea from '@/components/ui/Textarea';
+import { useCampaignTiers } from '@/hooks/useCampaignResources';
 import { formatDate } from '@/lib/format';
 import { errorMessage } from '@/lib/http/error-message';
 
 import { REPORT_STATUS_LABEL } from '../_lib/constants';
 import { useCreateDeliveryReport } from '../_lib/hooks/useMyPledgeExtras';
 import { type MyDeliveryReport, type MyShipment, REPORT_MAX_LENGTH } from '../_lib/schemas';
-import { canReportShipment } from '../_lib/utils';
+import { canReportShipment, isDeliveryOverdue } from '../_lib/utils';
 
 interface DeliveryReportPanelProps {
-  campaignId: number;
+  /** A collected pledge. */
+  pledge: Pledge;
   shipment: MyShipment | undefined;
   report: MyDeliveryReport | undefined;
 }
 
-/** "Problem with your reward?": the filed delivery report, or a form to file one (one per pledge). */
-export default function DeliveryReportPanel({ campaignId, shipment, report }: DeliveryReportPanelProps) {
+/**
+ * "Problem with your reward?": the filed delivery report, or a form to file one (one per pledge). The
+ * creator may never create the shipment, so without one the reward tier says whether there is anything
+ * to ship and when it was due.
+ */
+export default function DeliveryReportPanel({ pledge, shipment, report }: DeliveryReportPanelProps) {
   const [draft, setDraft] = useState('');
   const create = useCreateDeliveryReport();
+  const { campaignId } = pledge;
+  const tiers = useCampaignTiers(shipment || report ? null : campaignId, pledge.regionId);
+  const tier = tiers.data?.find((t) => t.tierNo === pledge.tierNo);
 
   if (!report && shipment?.status === 'DELIVERED') return null;
+  // Digital-only rewards have nothing to deliver.
+  if (!report && !shipment && !tier?.items.some((item) => item.itemType === 'PHYSICAL')) return null;
+
+  const estimatedDelivery = shipment ? shipment.estimatedDelivery : (tier?.estimatedDelivery ?? null);
+  const canReport = shipment ? canReportShipment(shipment) : isDeliveryOverdue(estimatedDelivery);
 
   let body;
   if (report) {
@@ -50,11 +65,11 @@ export default function DeliveryReportPanel({ campaignId, shipment, report }: De
         </span>
       </div>
     );
-  } else if (shipment && !canReportShipment(shipment)) {
+  } else if (!canReport) {
     body = (
       <p key="not-due" className="m-0 text-sm text-slate">
-        {shipment.estimatedDelivery
-          ? `You can report a problem if the reward hasn’t arrived by ${formatDate(shipment.estimatedDelivery)}.`
+        {estimatedDelivery
+          ? `You can report a problem if the reward hasn’t arrived by ${formatDate(estimatedDelivery)}.`
           : 'You can report a problem once the estimated delivery date has passed.'}
       </p>
     );

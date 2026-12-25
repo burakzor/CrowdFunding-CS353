@@ -7,7 +7,7 @@ import { routes } from '@/constants/routes';
 import { formatCurrencyCents, formatDate } from '@/lib/format';
 
 import { STATUS_TAG } from '../_lib/constants';
-import { pledgeNote } from '../_lib/utils';
+import { pledgeNote, safeDownloadUrl } from '../_lib/utils';
 
 interface PledgeOverviewProps {
   pledge: Pledge;
@@ -51,18 +51,28 @@ export default function PledgeOverview({ pledge }: PledgeOverviewProps) {
         <div className="flex flex-col gap-1.5 border-t border-line pt-3">
           <strong className="text-sm">Digital rewards</strong>
           <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
-            {pledge.downloads.map((download) => (
-              <li key={download.link}>
-                <a
-                  href={download.link}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex rounded-lg bg-mist px-2.5 py-1.5 text-meta font-semibold no-underline"
-                >
-                  {`${download.name} ↗`}
-                </a>
-              </li>
-            ))}
+            {pledge.downloads.map((download) => {
+              const href = safeDownloadUrl(download.link);
+              return (
+                <li key={`${download.name}-${download.link}`}>
+                  {href ? (
+                    <a
+                      key="link"
+                      href={href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex rounded-lg bg-mist px-2.5 py-1.5 text-meta font-semibold no-underline"
+                    >
+                      {`${download.name} ↗`}
+                    </a>
+                  ) : (
+                    <span key="unsafe" className="inline-flex rounded-lg bg-mist px-2.5 py-1.5 text-meta text-slate">
+                      {`${download.name} · link unavailable`}
+                    </span>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </div>
       ) : null}

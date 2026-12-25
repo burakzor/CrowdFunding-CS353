@@ -7,7 +7,7 @@ import Card from '@/components/ui/Card';
 import AddReminderForm from './AddReminderForm';
 import ReminderItem from './ReminderItem';
 
-/** Side panel: the member's deadline reminders (GET /api/reminders) and, when signed in, a form to add one. */
+/** Side panel: the member's deadline reminders (GET /api/reminders) and a form to add one. */
 export default function DeadlineReminders() {
   const { data: reminders, isPending, isError, error, refetch } = useReminders();
 
@@ -41,7 +41,6 @@ export default function DeadlineReminders() {
           ))}
         </ul>
       ) : null}
-      {/* Only once the member's reminders load: signed out, the request fails with 401 and the form stays hidden. */}
       {reminders ? <AddReminderForm key="add" existing={reminders} /> : null}
     </Card>
   );

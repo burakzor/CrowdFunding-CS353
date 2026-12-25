@@ -44,12 +44,12 @@ export default function PledgesBrowser() {
     );
   }
 
-  const all = pledges.data;
-  const visible = all.filter((pledge) => filter === 'all' || pledge.status === filter);
-  const selected = all.find((pledge) => pledge.campaignId === selectedId) ?? visible[0] ?? all[0];
-  const pledgeSurveys = (surveys.data ?? []).filter((survey) => survey.campaignId === selected.campaignId);
-  const shipment = shipments.data?.find((s) => s.campaignId === selected.campaignId);
-  const report = reports.data?.find((r) => r.campaignId === selected.campaignId);
+  const visible = pledges.data.filter((pledge) => filter === 'all' || pledge.status === filter);
+  // Only a pledge that is on screen can be selected; an empty filter shows no detail panel.
+  const selected = visible.find((pledge) => pledge.campaignId === selectedId) ?? visible[0];
+  const pledgeSurveys = (surveys.data ?? []).filter((survey) => survey.campaignId === selected?.campaignId);
+  const shipment = shipments.data?.find((s) => s.campaignId === selected?.campaignId);
+  const report = reports.data?.find((r) => r.campaignId === selected?.campaignId);
 
   return (
     <>
@@ -66,7 +66,7 @@ export default function PledgesBrowser() {
                 <PledgeRow
                   key={pledge.campaignId}
                   pledge={pledge}
-                  selected={pledge.campaignId === selected.campaignId}
+                  selected={pledge.campaignId === selected?.campaignId}
                   onSelect={() => setSelectedId(pledge.campaignId)}
                 />
               ))}
@@ -78,21 +78,19 @@ export default function PledgesBrowser() {
           )}
         </section>
 
-        <div className="flex min-w-0 flex-col gap-4.5 lg:flex-1 lg:basis-130">
-          <PledgeOverview pledge={selected} />
-          {pledgeSurveys.map((survey) => (
-            <SurveyPanel key={`${survey.campaignId}-${survey.surveyNo}`} survey={survey} />
-          ))}
-          {shipment ? <ShipmentPanel shipment={shipment} /> : null}
-          {selected.status === 'CAPTURED' && (shipment || report) ? (
-            <DeliveryReportPanel
-              key={selected.campaignId}
-              campaignId={selected.campaignId}
-              shipment={shipment}
-              report={report}
-            />
-          ) : null}
-        </div>
+        {selected ? (
+          <div className="flex min-w-0 flex-col gap-4.5 lg:flex-1 lg:basis-130">
+            <PledgeOverview pledge={selected} />
+            {pledgeSurveys.map((survey) => (
+              <SurveyPanel key={`${survey.campaignId}-${survey.surveyNo}`} survey={survey} />
+            ))}
+            {shipment ? <ShipmentPanel shipment={shipment} /> : null}
+            {/* Wait for both lists: until then a missing shipment or report is unknown, not absent. */}
+            {selected.status === 'CAPTURED' && shipments.isSuccess && reports.isSuccess ? (
+              <DeliveryReportPanel key={selected.campaignId} pledge={selected} shipment={shipment} report={report} />
+            ) : null}
+          </div>
+        ) : null}
       </div>
     </>
   );

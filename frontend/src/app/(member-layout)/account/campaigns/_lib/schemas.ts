@@ -40,7 +40,6 @@ export const campaignAnalyticsSchema = z.object({
 });
 export type CampaignAnalytics = z.infer<typeof campaignAnalyticsSchema>;
 export type CampaignPayout = NonNullable<CampaignAnalytics['payout']>;
-export type AnalyticsTier = CampaignAnalytics['tiers'][number];
 
 /** `ReferralAnalyticsResponse` from GET /api/analytics/referrals: credit the member earned by referring. */
 export const referralAnalyticsSchema = z.object({
