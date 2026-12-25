@@ -1,10 +1,11 @@
 'use client';
 
-import { useSearchParams } from 'next/navigation';
-import { useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
 
 import CampaignCard from '@/components/features/CampaignCard';
 import Card from '@/components/ui/Card';
+import { routes } from '@/constants/routes';
 import { useCategories } from '@/hooks/useCatalog';
 import { toCampaignSummary } from '@/lib/campaigns/mappers';
 import { flattenCategoryTree } from '@/lib/catalog/schemas';
@@ -13,7 +14,7 @@ import { parseNumericId } from '@/lib/sample-data/campaigns';
 
 import { DEFAULT_FILTERS, DEFAULT_SORT } from '../_lib/constants';
 import { useExploreCampaigns } from '../_lib/hooks/useExploreCampaigns';
-import type { ExploreFilters, FilterKey, SortKey } from '../_lib/types';
+import type { DaysFilter, ExploreFilters, FilterKey, ProgressFilter, SortKey } from '../_lib/types';
 import { getActiveFilters } from '../_lib/utils';
 import ActiveFilterChips from './ActiveFilterChips';
 import CategoryChipStrip from './CategoryChipStrip';
@@ -25,20 +26,73 @@ import LoadMoreButton from './LoadMoreButton';
 import SortControl from './SortControl';
 import SortSelect from './SortSelect';
 
+const MAX_SEARCH_LENGTH = 200;
+const SEARCH_DEBOUNCE_MS = 280;
+
+function parseProgressFilter(raw: string | null): ProgressFilter {
+  if (raw === 'lt50' || raw === 'mid' || raw === 'funded') return raw;
+  return DEFAULT_FILTERS.progress;
+}
+
+function parseDaysFilter(raw: string | null): DaysFilter {
+  if (raw === '3') return 3;
+  if (raw === '7') return 7;
+  if (raw === '14') return 14;
+  if (raw === '30') return 30;
+  return DEFAULT_FILTERS.days;
+}
+
+function parseSortKey(raw: string | null): SortKey {
+  if (raw === 'newest' || raw === 'ending' || raw === 'funded') return raw;
+  return DEFAULT_SORT;
+}
+
+function buildExploreHref(filters: ExploreFilters, sort: SortKey, query: string): string {
+  const params = new URLSearchParams();
+  const trimmed = query.trim().slice(0, MAX_SEARCH_LENGTH);
+  if (trimmed) params.set('q', trimmed);
+  if (filters.category !== null) params.set('categoryId', String(filters.category));
+  if (filters.progress !== DEFAULT_FILTERS.progress) params.set('progress', filters.progress);
+  if (filters.days !== DEFAULT_FILTERS.days) params.set('days', String(filters.days));
+  if (sort !== DEFAULT_SORT) params.set('sort', sort);
+  const qs = params.toString();
+  return qs ? `${routes.explore}?${qs}` : routes.explore;
+}
+
 /**
  * Interactive Explore view backed by `GET /api/campaigns` and `GET /api/categories`.
  */
 export default function CampaignBrowser() {
+  const router = useRouter();
   const searchParams = useSearchParams();
-  const initialCategory = parseNumericId(searchParams.get('categoryId') ?? '');
 
-  const [search, setSearch] = useState('');
-  const [filters, setFilters] = useState<ExploreFilters>(() => ({
-    ...DEFAULT_FILTERS,
-    category: initialCategory,
-  }));
-  const [sort, setSort] = useState<SortKey>(DEFAULT_SORT);
+  const urlQuery = (searchParams.get('q') ?? '').slice(0, MAX_SEARCH_LENGTH);
+  const filters: ExploreFilters = {
+    category: parseNumericId(searchParams.get('categoryId') ?? ''),
+    progress: parseProgressFilter(searchParams.get('progress')),
+    days: parseDaysFilter(searchParams.get('days')),
+  };
+  const sort = parseSortKey(searchParams.get('sort'));
+
+  const [search, setSearch] = useState(urlQuery);
+  const [prevUrlQuery, setPrevUrlQuery] = useState(urlQuery);
+  const [pendingQuery, setPendingQuery] = useState<string | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  if (urlQuery !== prevUrlQuery) {
+    setPrevUrlQuery(urlQuery);
+    if (pendingQuery !== urlQuery) {
+      setSearch(urlQuery);
+    }
+    setPendingQuery(null);
+  }
+
+  useEffect(() => {
+    return () => {
+      if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+    };
+  }, []);
 
   const { data: categoryTree } = useCategories();
   const categories = flattenCategoryTree(categoryTree ?? []);
@@ -51,13 +105,43 @@ export default function CampaignBrowser() {
     hasNextPage,
     isFetchingNextPage,
     fetchNextPage,
-  } = useExploreCampaigns(filters, sort, search);
+  } = useExploreCampaigns(filters, sort, urlQuery);
 
   const items = (data?.pages ?? []).flatMap((page) => page.items).map(toCampaignSummary);
   const totalCount = data?.pages[0]?.total ?? items.length;
 
+  function clearSearchTimer() {
+    if (searchTimerRef.current) {
+      clearTimeout(searchTimerRef.current);
+      searchTimerRef.current = null;
+    }
+  }
+
+  function syncUrl(nextFilters: ExploreFilters, nextSort: SortKey, nextQuery: string) {
+    clearSearchTimer();
+    const normalized = nextQuery.trim().slice(0, MAX_SEARCH_LENGTH);
+    setPendingQuery(normalized);
+    router.replace(buildExploreHref(nextFilters, nextSort, normalized), { scroll: false });
+  }
+
+  function handleSearchChange(nextValue: string) {
+    const clamped = nextValue.slice(0, MAX_SEARCH_LENGTH);
+    setSearch(clamped);
+    clearSearchTimer();
+    searchTimerRef.current = setTimeout(() => {
+      searchTimerRef.current = null;
+      const normalized = clamped.trim();
+      setPendingQuery(normalized);
+      router.replace(buildExploreHref(filters, sort, normalized), { scroll: false });
+    }, SEARCH_DEBOUNCE_MS);
+  }
+
   function updateFilters(patch: Partial<ExploreFilters>) {
-    setFilters((current) => ({ ...current, ...patch }));
+    syncUrl({ ...filters, ...patch }, sort, search);
+  }
+
+  function updateSort(nextSort: SortKey) {
+    syncUrl(filters, nextSort, search);
   }
 
   function removeFilter(key: FilterKey) {
@@ -65,14 +149,15 @@ export default function CampaignBrowser() {
   }
 
   function resetAll() {
+    clearSearchTimer();
     setSearch('');
-    setFilters(DEFAULT_FILTERS);
-    setSort(DEFAULT_SORT);
+    setPendingQuery('');
+    router.replace(routes.explore, { scroll: false });
   }
 
   return (
     <>
-      <ExploreHeader search={search} onSearchChange={setSearch} />
+      <ExploreHeader search={search} onSearchChange={handleSearchChange} />
       <CategoryChipStrip
         categories={categories}
         selected={filters.category}
@@ -85,7 +170,7 @@ export default function CampaignBrowser() {
             activeCount={activeFilters.length}
             onToggle={() => setFiltersOpen((open) => !open)}
           />
-          <SortSelect sort={sort} onSortChange={setSort} />
+          <SortSelect sort={sort} onSortChange={updateSort} />
         </div>
         {activeFilters.length > 0 ? (
           <ActiveFilterChips filters={activeFilters} onRemove={removeFilter} className="nav:hidden" />
@@ -100,6 +185,7 @@ export default function CampaignBrowser() {
           className={cn(filtersOpen ? 'flex' : 'hidden', 'nav:flex')}
         />
         <div className="flex min-w-0 flex-1 flex-col gap-5">
+          <h2 className="sr-only">Campaign results</h2>
           <div className="hidden flex-wrap items-center justify-between gap-3 nav:flex">
             <div className="flex flex-wrap items-center gap-2">
               <p className="m-0 text-ui text-body">
@@ -108,7 +194,7 @@ export default function CampaignBrowser() {
               </p>
               <ActiveFilterChips filters={activeFilters} onRemove={removeFilter} />
             </div>
-            <SortControl sort={sort} onSortChange={setSort} />
+            <SortControl sort={sort} onSortChange={updateSort} />
           </div>
 
           {isLoading ? (

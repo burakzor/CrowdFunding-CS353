@@ -11,6 +11,7 @@ interface RewardTierCardProps {
   campaignId: number;
   view: RewardTierView;
   referrerId?: string | null;
+  regionId?: number | null;
 }
 
 function itemsLine(view: RewardTierView) {
@@ -19,11 +20,27 @@ function itemsLine(view: RewardTierView) {
     .join(' · ');
 }
 
+function buildPledgeHref(
+  campaignId: number,
+  tierId: string,
+  regionId?: number | null,
+  referrerId?: string | null,
+) {
+  const params = new URLSearchParams({ tier: tierId });
+  if (regionId !== undefined && regionId !== null && regionId > 0) {
+    params.set('region', String(regionId));
+  }
+  if (referrerId) {
+    params.set('ref', referrerId);
+  }
+  return `${routes.pledge(campaignId)}?${params.toString()}`;
+}
+
 /** One reward tier: price, contents, remaining / shipping / delivery / backers, and the select action. */
-export default function RewardTierCard({ campaignId, view, referrerId }: RewardTierCardProps) {
+export default function RewardTierCard({ campaignId, view, referrerId, regionId }: RewardTierCardProps) {
   const { tier, available } = view;
   const highlighted = tier.popular && available;
-  const pledgeHref = `${routes.pledge(campaignId)}?tier=${tier.id}${referrerId ? `&ref=${encodeURIComponent(referrerId)}` : ''}`;
+  const pledgeHref = buildPledgeHref(campaignId, tier.id, regionId, referrerId);
 
   return (
     <article

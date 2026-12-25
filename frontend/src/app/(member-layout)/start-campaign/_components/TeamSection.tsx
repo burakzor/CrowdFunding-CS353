@@ -30,6 +30,7 @@ import SectionHeading from './SectionHeading';
 interface TeamSectionProps {
   campaignId: number | null;
   team: TeamMemberApiResponse[];
+  isOwner: boolean;
   disabled?: boolean;
 }
 
@@ -38,7 +39,7 @@ function formatRole(role: string) {
 }
 
 /** Step 4: live campaign team list + persisted pending invitations + owner-only search & invite flow. */
-export default function TeamSection({ campaignId, team, disabled }: TeamSectionProps) {
+export default function TeamSection({ campaignId, team, isOwner, disabled }: TeamSectionProps) {
   const [query, setQuery] = useState('');
   const [selectedCandidate, setSelectedCandidate] = useState<InvitationCandidate | null>(null);
   const [role, setRole] = useState<TeamRoleValue>('DESIGNER');
@@ -46,13 +47,14 @@ export default function TeamSection({ campaignId, team, disabled }: TeamSectionP
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const trimmedQuery = query.trim();
-  const canSearch = campaignId !== null && !disabled && trimmedQuery.length >= 2;
-  const { data: pendingInvitations } = usePendingInvitations(campaignId);
+  const canInvite = campaignId !== null && isOwner && !disabled;
+  const canSearch = canInvite && trimmedQuery.length >= 2;
+  const { data: pendingInvitations } = usePendingInvitations(isOwner ? campaignId : null);
   const {
     data: candidates,
     isFetching: searching,
     error: searchError,
-  } = useSearchInviteeCandidates(disabled ? null : campaignId, query);
+  } = useSearchInviteeCandidates(canInvite ? campaignId : null, query);
   const inviteMember = useInviteTeamMember(campaignId ?? 0);
 
   if (!campaignId) {
@@ -162,7 +164,7 @@ export default function TeamSection({ campaignId, team, disabled }: TeamSectionP
         </div>
       ) : null}
 
-      {!disabled ? (
+      {canInvite ? (
         <div className="flex flex-col gap-3">
           {errorMessage ? (
             <p role="alert" className="m-0 rounded-field bg-danger-tint px-3.5 py-2 text-sm font-medium text-danger">
@@ -194,7 +196,7 @@ export default function TeamSection({ campaignId, team, disabled }: TeamSectionP
               >
                 {TEAM_ROLES.map((option) => (
                   <option key={option} value={option}>
-                    {option}
+                    {formatRole(option)}
                   </option>
                 ))}
               </Select>
@@ -263,6 +265,8 @@ export default function TeamSection({ campaignId, team, disabled }: TeamSectionP
             </div>
           ) : null}
         </div>
+      ) : !disabled && !isOwner ? (
+        <p className="m-0 text-sm text-slate">Only the campaign owner can manage team invitations.</p>
       ) : null}
 
       <span className="text-meta text-slate">

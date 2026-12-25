@@ -12,6 +12,12 @@ interface UserStatusSelectProps {
   onChange: (status: AccountStatus) => void;
 }
 
+const ACCOUNT_STATUS_LABEL: Record<AccountStatus, string> = {
+  ACTIVE: 'Active',
+  SUSPENDED: 'Suspended',
+  DISABLED: 'Disabled',
+};
+
 function isAccountStatus(value: string): value is AccountStatus {
   return (ACCOUNT_STATUSES as string[]).includes(value);
 }
@@ -35,7 +41,7 @@ export default function UserStatusSelect({ id, userName, status, disabled, onCha
       >
         {ACCOUNT_STATUSES.map((value) => (
           <option key={value} value={value}>
-            {value}
+            {ACCOUNT_STATUS_LABEL[value]}
           </option>
         ))}
       </Select>

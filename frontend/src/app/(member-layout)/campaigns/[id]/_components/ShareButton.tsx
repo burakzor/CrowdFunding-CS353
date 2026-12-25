@@ -1,14 +1,23 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 interface ShareButtonProps {
   title: string;
 }
 
+const COPIED_RESET_MS = 2500;
+
 /** Icon button that opens the phone's share sheet, or copies the page link where there is none. */
 export default function ShareButton({ title }: ShareButtonProps) {
   const [copied, setCopied] = useState(false);
+  const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
+    };
+  }, []);
 
   async function share() {
     const url = window.location.href;
@@ -20,8 +29,17 @@ export default function ShareButton({ title }: ShareButtonProps) {
       }
       return;
     }
-    await navigator.clipboard.writeText(url);
-    setCopied(true);
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
+      resetTimerRef.current = setTimeout(() => {
+        resetTimerRef.current = null;
+        setCopied(false);
+      }, COPIED_RESET_MS);
+    } catch {
+      setCopied(false);
+    }
   }
 
   return (

@@ -42,6 +42,8 @@ export function formatDeadlineDisplay(iso: string | null): string {
     year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
+    timeZone: 'UTC',
+    timeZoneName: 'short',
   }).format(date);
 }
 
@@ -53,5 +55,6 @@ export function formatShortDate(iso: string | null): string {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
+    timeZone: 'UTC',
   }).format(date);
 }

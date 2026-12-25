@@ -19,12 +19,19 @@ import {
   useDeleteCampaignItem,
   useDeleteCampaignTier,
 } from '../_lib/hooks/useCampaignDraft';
-import { rewardItemFormSchema, rewardTierFormSchema, type DraftItemApiResponse } from '../_lib/schemas';
+import {
+  isDeliveryAfterDeadline,
+  rewardItemFormSchema,
+  rewardTierFormSchema,
+  type DraftItemApiResponse,
+} from '../_lib/schemas';
+import { isValidIsoDate } from '../_lib/utils';
 import FormField from './FormField';
 import SectionHeading from './SectionHeading';
 
 interface RewardTiersSectionProps {
   campaignId: number | null;
+  campaignDeadline: string;
   items: DraftItemApiResponse[];
   tiers: TierApiResponse[];
   disabled?: boolean;
@@ -43,6 +50,16 @@ interface TierItemRowDraft {
   quantity: string;
 }
 
+function parseNumericInput(value: string): number {
+  const trimmed = value.trim();
+  return trimmed === '' ? Number.NaN : Number(trimmed);
+}
+
+function extractMutationError(error: unknown, fallback: string): string {
+  if (!AppError.is(error)) return fallback;
+  return error.fieldErrors[0]?.message ?? error.userMessage ?? fallback;
+}
+
 function defaultDeliveryDate(): string {
   const date = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000);
   return date.toISOString().slice(0, 10);
@@ -57,7 +74,13 @@ function createInitialTierItemRow(id = 1, itemId = ''): TierItemRowDraft {
 }
 
 /** Step 2: create/delete reward items (physical or digital) and compose reward tiers. */
-export default function RewardTiersSection({ campaignId, items, tiers, disabled }: RewardTiersSectionProps) {
+export default function RewardTiersSection({
+  campaignId,
+  campaignDeadline,
+  items,
+  tiers,
+  disabled,
+}: RewardTiersSectionProps) {
   const { data: regions } = useRegions();
   const regionList = regions ?? [];
 
@@ -106,7 +129,11 @@ export default function RewardTiersSection({ campaignId, items, tiers, disabled 
   }
 
   function resolveTierItemId(row: TierItemRowDraft): number {
-    return Number(row.itemId || items[0]?.itemId || 0);
+    const selected = Number(row.itemId);
+    if (row.itemId && items.some((item) => item.itemId === selected)) {
+      return selected;
+    }
+    return items[0]?.itemId ?? 0;
   }
 
   function handleAddShippingRow() {
@@ -154,6 +181,18 @@ export default function RewardTiersSection({ campaignId, items, tiers, disabled 
   function handleDeleteItem(itemId: number) {
     setActionError(null);
     deleteItem.mutate(itemId, {
+      onSuccess: () => {
+        const deletedId = String(itemId);
+        setTierItemRows((prev) => {
+          const remaining = prev.filter((row) => row.itemId !== deletedId);
+          if (remaining.length > 0) return remaining;
+          return [createInitialTierItemRow(nextTierItemRowId)];
+        });
+        setNextTierItemRowId((id) => id + 1);
+        if (items.length <= 1) {
+          setTierOpen(false);
+        }
+      },
       onError: (error) => {
         setActionError(
           AppError.is(error)
@@ -185,7 +224,7 @@ export default function RewardTiersSection({ campaignId, items, tiers, disabled 
     if (itemKind === 'PHYSICAL') {
       const resolvedShipping = shippingRows.map((row) => ({
         regionId: resolveShippingRegionId(row),
-        cost: Number(row.cost),
+        cost: parseNumericInput(row.cost),
         estimatedDeliveryDate: row.estimatedDeliveryDate,
       }));
       const uniqueRegions = new Set(resolvedShipping.map((entry) => entry.regionId));
@@ -198,13 +237,22 @@ export default function RewardTiersSection({ campaignId, items, tiers, disabled 
         kind: 'PHYSICAL',
         name: itemName,
         description: itemDesc,
-        weight: Number(itemWeight),
+        weight: parseNumericInput(itemWeight),
         shipping: resolvedShipping.filter((entry) => entry.regionId > 0),
       });
 
       if (!parsed.success) {
         const errs = collectFieldErrors(parsed.error.issues);
         setItemError(Object.values(errs)[0] ?? 'Check item fields');
+        return;
+      }
+
+      if (
+        isValidIsoDate(campaignDeadline) &&
+        parsed.data.kind === 'PHYSICAL' &&
+        parsed.data.shipping.some((entry) => !isDeliveryAfterDeadline(entry.estimatedDeliveryDate, campaignDeadline))
+      ) {
+        setItemError('Estimated delivery date must be after the campaign deadline');
         return;
       }
 
@@ -218,7 +266,7 @@ export default function RewardTiersSection({ campaignId, items, tiers, disabled 
           setItemOpen(false);
         },
         onError: (error) => {
-          setItemError(AppError.is(error) ? error.userMessage ?? 'Could not add item.' : 'Could not add item.');
+          setItemError(extractMutationError(error, 'Could not add item.'));
         },
       });
       return;
@@ -245,7 +293,7 @@ export default function RewardTiersSection({ campaignId, items, tiers, disabled 
         setItemOpen(false);
       },
       onError: (error) => {
-        setItemError(AppError.is(error) ? error.userMessage ?? 'Could not add item.' : 'Could not add item.');
+        setItemError(extractMutationError(error, 'Could not add item.'));
       },
     });
   }
@@ -258,7 +306,7 @@ export default function RewardTiersSection({ campaignId, items, tiers, disabled 
     const resolvedItems = tierItemRows
       .map((row) => ({
         itemId: resolveTierItemId(row),
-        quantity: Number(row.quantity),
+        quantity: parseNumericInput(row.quantity),
       }))
       .filter((entry) => entry.itemId > 0);
 
@@ -271,8 +319,8 @@ export default function RewardTiersSection({ campaignId, items, tiers, disabled 
     const parsed = rewardTierFormSchema.safeParse({
       title: tierTitle,
       description: tierDesc,
-      minAmount: Number(tierMinAmount),
-      quantityLimit: tierLimit.trim() ? Number(tierLimit) : null,
+      minAmount: parseNumericInput(tierMinAmount),
+      quantityLimit: tierLimit.trim() === '' ? null : parseNumericInput(tierLimit),
       items: resolvedItems,
     });
 
@@ -292,9 +340,7 @@ export default function RewardTiersSection({ campaignId, items, tiers, disabled 
         setTierOpen(false);
       },
       onError: (error) => {
-        setTierError(
-          AppError.is(error) ? error.userMessage ?? 'Could not add reward tier.' : 'Could not add reward tier.',
-        );
+        setTierError(extractMutationError(error, 'Could not add reward tier.'));
       },
     });
   }
@@ -530,7 +576,7 @@ export default function RewardTiersSection({ campaignId, items, tiers, disabled 
                 >
                   <Select
                     id={`tier-item-${row.id}`}
-                    value={row.itemId || String(items[0]?.itemId ?? '')}
+                    value={String(resolveTierItemId(row) || '')}
                     onChange={(e) => handleUpdateTierItemRow(row.id, { itemId: e.target.value })}
                     className="w-full"
                   >

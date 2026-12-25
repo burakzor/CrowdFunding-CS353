@@ -33,6 +33,7 @@ export const loginSchema = z.object({
   login: z.string().trim().min(1, 'Enter your username or email'),
   password: z.string().min(1, 'Enter your password'),
   accountType: accountTypeSchema,
+  rememberMe: z.boolean().optional(),
 });
 export type LoginPayload = z.infer<typeof loginSchema>;
 
@@ -51,6 +52,7 @@ export const registerFormSchema = z
       .string()
       .min(8, 'Password must be at least 8 characters')
       .max(72, 'Password must be 72 characters or fewer')
+      .refine((value) => value.trim().length > 0, 'Password cannot be blank spaces')
       .refine((value) => UTF8_ENCODER.encode(value).length <= BCRYPT_MAX_BYTES, 'Password exceeds 72 bytes'),
     confirmPassword: z.string().min(1, 'Repeat your password'),
     terms: z.literal(true, { message: 'You must agree to the Terms of Use to continue' }),

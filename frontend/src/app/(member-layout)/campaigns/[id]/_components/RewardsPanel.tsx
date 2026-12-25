@@ -205,6 +205,7 @@ export default function RewardsPanel({ campaignId, backBlockedReason }: RewardsP
             campaignId={campaignId}
             view={toRewardTierView(tier, activeRegionName, backBlockedReason)}
             referrerId={referrerId}
+            regionId={activeRegionId}
           />
         ))
       )}

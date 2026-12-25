@@ -18,8 +18,14 @@ export const commentCreatedSchema = z.object({
 });
 export type CommentCreatedResponse = z.infer<typeof commentCreatedSchema>;
 
+export const MAX_COMMENT_LENGTH = 4000;
+
 export const createCommentSchema = z.object({
-  content: z.string().trim().min(1, 'Write a comment before posting'),
+  content: z
+    .string()
+    .trim()
+    .min(1, 'Write a comment before posting')
+    .max(MAX_COMMENT_LENGTH, 'Comment must be 4,000 characters or fewer'),
   parentCommentId: z.number().int().positive().nullable().optional(),
   tags: z.array(z.number().int().positive()).max(50).optional(),
 });

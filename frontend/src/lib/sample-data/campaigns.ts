@@ -133,9 +133,16 @@ export const SAMPLE_CAMPAIGNS: CampaignSummary[] = [
   },
 ];
 
+const POSITIVE_INT_PATTERN = /^[1-9]\d*$/;
+const INT32_MAX = 2_147_483_647;
+
 export function parseNumericId(raw: number | string): number | null {
-  const num = typeof raw === 'number' ? raw : Number(raw);
-  return Number.isInteger(num) && num > 0 ? num : null;
+  if (typeof raw === 'number') {
+    return Number.isInteger(raw) && raw > 0 && raw <= INT32_MAX ? raw : null;
+  }
+  if (!POSITIVE_INT_PATTERN.test(raw)) return null;
+  const num = Number(raw);
+  return Number.isSafeInteger(num) && num > 0 && num <= INT32_MAX ? num : null;
 }
 
 export function findSampleCampaign(id: number | string) {

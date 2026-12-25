@@ -24,6 +24,12 @@ const ROLE_LABEL: Record<string, UserRole> = {
   BACKER: 'Backer',
 };
 
+const ACCOUNT_STATUS_LABEL: Record<AccountStatus, string> = {
+  ACTIVE: 'Active',
+  SUSPENDED: 'Suspended',
+  DISABLED: 'Disabled',
+};
+
 function toPlatformUser(user: UserSummaryApiResponse): PlatformUser {
   const roles = user.roles
     .map((role) => ROLE_LABEL[role.toUpperCase()])
@@ -77,7 +83,7 @@ export default function UsersPanel() {
         onSuccess: (updated) => {
           setFeedback({
             kind: 'success',
-            message: `Updated @${updated.userName} status to ${updated.status}.`,
+            message: `Updated @${updated.userName} status to ${ACCOUNT_STATUS_LABEL[updated.status]}.`,
           });
         },
         onError: (err) => {
@@ -129,7 +135,7 @@ export default function UsersPanel() {
             <option value="ALL">All statuses</option>
             {ACCOUNT_STATUSES.map((status) => (
               <option key={status} value={status}>
-                {status}
+                {ACCOUNT_STATUS_LABEL[status]}
               </option>
             ))}
           </Select>

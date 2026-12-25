@@ -11,7 +11,7 @@ interface CampaignMobileHeaderProps {
 /** Phone-only bar replacing the site header (MobileCampaign design): back to Explore, "Campaign", share. */
 export default function CampaignMobileHeader({ campaignTitle }: CampaignMobileHeaderProps) {
   return (
-    <div className="flex items-center justify-between border-b border-line bg-surface p-2 md:hidden">
+    <div className="flex items-center justify-between border-b border-line bg-surface p-2 nav:hidden">
       <Link
         href={routes.explore}
         aria-label="Back to Explore"

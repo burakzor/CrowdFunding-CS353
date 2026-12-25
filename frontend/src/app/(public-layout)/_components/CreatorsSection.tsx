@@ -1,9 +1,7 @@
 import type { ReactNode } from 'react';
 
-import ButtonLink from '@/components/ui/ButtonLink';
-import { routes } from '@/constants/routes';
-
 import { CREATORS_ID } from '../_lib/constants';
+import StartCampaignCta from './StartCampaignCta';
 
 interface CreatorFeature {
   title: string;
@@ -47,9 +45,7 @@ export default function CreatorsSection() {
             Invite collaborators with roles, design reward tiers and stretch goals, and submit for review. Once approved,
             your campaign goes live.
           </p>
-          <ButtonLink href={routes.register} variant="highlight" size="xl" className="self-start">
-            Start a campaign
-          </ButtonLink>
+          <StartCampaignCta />
         </div>
         <ul className="m-0 flex list-none flex-col gap-3.5 p-0">
           {FEATURES.map((feature) => (

@@ -10,10 +10,10 @@ interface MemberHeaderSlotProps {
 }
 
 /**
- * Hides the member header on phones for pages that draw their own back-button header
- * (campaign detail and pledge). Client-only because it reads the current path.
+ * Hides the member header below the `nav` (900px) breakpoint for pages that draw their own
+ * back-button header (campaign detail and pledge). Client-only because it reads the current path.
  */
 export default function MemberHeaderSlot({ children }: MemberHeaderSlotProps) {
   const pathname = usePathname();
-  return <div className={OWN_PHONE_CHROME.test(pathname) ? 'hidden md:block' : 'block'}>{children}</div>;
+  return <div className={OWN_PHONE_CHROME.test(pathname) ? 'hidden nav:block' : 'block'}>{children}</div>;
 }
