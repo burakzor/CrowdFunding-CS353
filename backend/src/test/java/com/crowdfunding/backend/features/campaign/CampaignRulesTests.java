@@ -32,7 +32,6 @@ class CampaignRulesTests {
 
     private static final int LAMP = 1;      // LIVE, owned by Deniz
     private static final int DRAFT = 3;     // DRAFT without tiers, owned by Deniz
-    private static final int FINISHED = 5;  // SUCCESSFUL, owned by Mert
     private static final int DENIZ = 2;
     private static final int MERT = 3;
     private static final int CAN = 5;
@@ -128,16 +127,16 @@ class CampaignRulesTests {
     @ParameterizedTest
     @ValueSource(strings = {"SUCCESSFUL", "FAILED", "SUSPENDED"})
     void nobodyJoinsTheTeamOfAFinishedCampaign(String campaignStatus) throws Exception {
+        int invited = newMember();
         jdbc.update("INSERT INTO TeamInvitation (campaign_id, member_id, role) VALUES (:id, :member, 'OTHER')",
-                Map.of("id", FINISHED, "member", DENIZ));
+                Map.of("id", LAMP, "member", invited));
         jdbc.update("UPDATE Campaign SET status = :status WHERE campaign_id = :id",
-                Map.of("status", campaignStatus, "id", FINISHED));
-        int newMember = newMember();
-        invite(FINISHED, MERT, newMember).andExpect(status().isConflict())
+                Map.of("status", campaignStatus, "id", LAMP));
+        invite(LAMP, DENIZ, invited).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("CAMPAIGN_NOT_EDITABLE"));
-        answer(FINISHED, DENIZ, true).andExpect(status().isConflict())
+        answer(LAMP, invited, true).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("CAMPAIGN_NOT_EDITABLE"));
-        answer(FINISHED, DENIZ, false).andExpect(status().isNoContent());
+        answer(LAMP, invited, false).andExpect(status().isNoContent());
     }
 
     @Test

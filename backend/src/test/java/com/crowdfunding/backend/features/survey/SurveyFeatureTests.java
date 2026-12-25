@@ -178,22 +178,30 @@ class SurveyFeatureTests {
 
     @Test
     void refundedPledgeReceivesNoSurvey() throws Exception {
-        assertThat(jdbc.update("UPDATE Pledge SET status = 'REFUNDED' WHERE backer_id = 4 AND campaign_id = 5",
-                Map.of())).isEqualTo(1);
-        mvc.perform(get("/api/surveys/mine").with(member(ELIF))).andExpect(jsonPath("$.length()").value(0));
+        // Both backed tier 1 of campaign 2. They also have the survey of campaign 5.
+        addSurvey(2, 1);
+        jdbc.update("UPDATE Pledge SET status = 'CAPTURED' WHERE backer_id = 6 AND campaign_id = 2", Map.of());
+        jdbc.update("UPDATE Pledge SET status = 'REFUNDED' WHERE backer_id = 4 AND campaign_id = 2", Map.of());
+        mvc.perform(get("/api/surveys/mine").with(member(ZEYNEP))).andExpect(jsonPath("$.length()").value(2));
+        mvc.perform(get("/api/surveys/mine").with(member(ELIF))).andExpect(jsonPath("$.length()").value(1));
     }
 
     private void addSurveyToSecondTier() {
         jdbc.update("INSERT INTO RewardTier (campaign_id, tier_no, title, min_amount) VALUES (5, 2, 'Other', 5)",
                 Map.of());
+        addSurvey(5, 2);
+    }
+
+    private void addSurvey(int campaignId, int tierNo) {
+        var tier = Map.of("campaignId", campaignId, "tierNo", tierNo);
         jdbc.update("""
                 INSERT INTO Survey (campaign_id, tier_no, survey_no, title, due_date)
-                VALUES (5, 2, 7, 'Other tier', CURRENT_TIMESTAMP + INTERVAL '1 day')
-                """, Map.of());
+                VALUES (:campaignId, :tierNo, 7, 'Other tier', CURRENT_TIMESTAMP + INTERVAL '1 day')
+                """, tier);
         jdbc.update("""
                 INSERT INTO SurveyQuestion (campaign_id, tier_no, survey_no, question_no, question_text, question_type)
-                VALUES (5, 2, 7, 1, 'Q', 'SHORT_TEXT')
-                """, Map.of());
+                VALUES (:campaignId, :tierNo, 7, 1, 'Q', 'SHORT_TEXT')
+                """, tier);
     }
 
     private ResultActions create(int userId, int campaignId, int tierNo) throws Exception {

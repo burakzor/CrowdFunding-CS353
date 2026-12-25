@@ -217,7 +217,7 @@ public class SurveyRepository {
         String sql = """
                 INSERT INTO Answers (backer_id, campaign_id, tier_no, survey_no, question_no, answer_text)
                 VALUES (:backerId, :campaignId, :tierNo, :surveyNo, :questionNo, :answer)
-                ON CONFLICT (backer_id, campaign_id, tier_no, survey_no, question_no)
+                ON CONFLICT (backer_id, campaign_id, survey_no, question_no)
                 DO UPDATE SET answer_text = EXCLUDED.answer_text
                 """;
         jdbc.batchUpdate(sql, answers.entrySet().stream()
