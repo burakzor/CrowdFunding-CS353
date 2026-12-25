@@ -8,6 +8,12 @@ export interface SurveyDraftQuestion {
   type: SurveyQuestionType;
 }
 
+/** A reward tier a survey can be sent to. */
+export interface SurveyTier {
+  tierNo: number;
+  title: string;
+}
+
 export interface ShipmentTotals {
   delivered: number;
   shipped: number;

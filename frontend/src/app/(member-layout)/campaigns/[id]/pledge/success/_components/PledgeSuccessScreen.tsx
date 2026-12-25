@@ -2,6 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 
+import type { PledgeStatus } from '@/app/(member-layout)/_lib/schemas';
 import QueryErrorMessage from '@/components/features/QueryErrorMessage';
 import ButtonLink from '@/components/ui/ButtonLink';
 import InlineMessage from '@/components/ui/InlineMessage';
@@ -22,6 +23,13 @@ import SuccessHero from './SuccessHero';
 interface PledgeSuccessScreenProps {
   campaignId: number;
 }
+
+/** The amount row, by what has happened to the money. */
+const AMOUNT_LABEL: Record<PledgeStatus, string> = {
+  HELD: 'Total held',
+  CAPTURED: 'Total collected',
+  REFUNDED: 'Total released',
+};
 
 const MAIN_CLASS = 'mx-auto flex w-full max-w-190 flex-col gap-6 px-6 pt-14 pb-24';
 
@@ -75,10 +83,13 @@ export default function PledgeSuccessScreen({ campaignId }: PledgeSuccessScreenP
   const backers = confirmation?.backerCount ?? campaign.data?.backerCount ?? null;
   const unlocked = confirmation ? goalsUnlockedByPledge(confirmation) : [];
 
+  // Reminders only exist for LIVE campaigns; the fetched campaign is fresher than the pledge.
+  const isLive = (campaign.data?.status ?? data.campaignStatus) === 'LIVE';
+
   const rows = [
     { label: 'Reward', value: data.tierTitle },
     { label: 'Shipping region', value: data.regionName },
-    { label: 'Total held', value: amountLabel },
+    { label: AMOUNT_LABEL[data.status], value: amountLabel },
   ];
   if (data.referrerName) rows.push({ label: 'Referred by', value: data.referrerName });
 
@@ -106,7 +117,9 @@ export default function PledgeSuccessScreen({ campaignId }: PledgeSuccessScreenP
       />
 
       <section aria-label="Next steps" className="grid gap-3.5 md:grid-cols-2">
-        <ReminderCard campaignId={campaignId} campaignName={campaignName} deadline={data.deadline} />
+        {isLive ? (
+          <ReminderCard campaignId={campaignId} campaignName={campaignName} deadline={data.deadline} />
+        ) : null}
         {campaign.data ? (
           <FollowCreatorCard creatorId={campaign.data.creatorId} creatorName={campaign.data.creatorName} />
         ) : null}

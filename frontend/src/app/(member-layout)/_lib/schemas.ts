@@ -43,11 +43,41 @@ export type Reminder = z.infer<typeof reminderSchema>;
 /** Campaigns last at most 60 days, so a reminder is 1–1440 hours before the deadline (`ReminderRequest`). */
 export const MAX_REMINDER_HOURS = 1440;
 
-export const reminderHoursSchema = z.coerce
-  .number({ error: 'Enter a number of hours.' })
-  .int('Use whole hours.')
-  .min(1, 'At least 1 hour.')
-  .max(MAX_REMINDER_HOURS, `At most ${MAX_REMINDER_HOURS} hours (60 days).`);
+/** The hours as typed; checked for emptiness first, because an empty string would coerce to 0. */
+export const reminderHoursSchema = z
+  .string()
+  .trim()
+  .min(1, 'Enter a number of hours.')
+  .pipe(
+    z.coerce
+      .number<string>({ error: 'Enter a number of hours.' })
+      .int('Use whole hours.')
+      .min(1, 'At least 1 hour.')
+      .max(MAX_REMINDER_HOURS, `At most ${MAX_REMINDER_HOURS} hours (60 days).`),
+  );
+
+/** The largest amount the backend accepts: 10 integer digits and 2 decimals, like NUMERIC(12,2). */
+const MAX_AMOUNT = 9_999_999_999.99;
+
+/**
+ * A dollar amount as typed (deposits and pledges). The text is checked, not the parsed float, where
+ * `10.07 * 100 !== 1007`, so -50 and 10.999 are rejected instead of being rounded.
+ */
+export const amountTextSchema = z
+  .string()
+  .trim()
+  .min(1, 'Enter an amount.')
+  // Turkish keypads only have a comma. "1,000" becomes 1.000 and is rejected below, not read as $1.
+  .transform((value) => value.replace(',', '.'))
+  .pipe(
+    z
+      .string()
+      .regex(/^-?(\d+\.?\d*|\.\d+)$/, 'Enter a number such as 25 or 25.50.')
+      .refine((value) => !value.startsWith('-'), 'Enter an amount above $0.')
+      .refine((value) => !/\.\d{3,}$/.test(value), 'Use at most two decimals (cents).'),
+  )
+  .transform(Number)
+  .pipe(z.number().positive('Enter an amount above $0.').max(MAX_AMOUNT, 'That amount is too large.'));
 
 /** `CampaignStatus` on the backend. */
 export const CAMPAIGN_STATUSES = [

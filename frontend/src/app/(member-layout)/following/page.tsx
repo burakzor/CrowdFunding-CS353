@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 
+import MemberAccessGate from '@/app/(member-layout)/_components/MemberAccessGate';
 import ButtonLink from '@/components/ui/ButtonLink';
 import PageTitle from '@/components/ui/PageTitle';
 import { routes } from '@/constants/routes';
@@ -22,7 +23,9 @@ export default function FollowingPage() {
           </ButtonLink>
         }
       />
-      <FollowingList />
+      <MemberAccessGate description="Members see the creators they follow here.">
+        <FollowingList />
+      </MemberAccessGate>
     </main>
   );
 }

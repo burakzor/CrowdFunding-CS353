@@ -7,7 +7,8 @@ import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
 
 import { useCampaignSurveys } from '../_lib/hooks/useCreatorDashboard';
-import type { AnalyticsTier, Survey } from '../_lib/schemas';
+import type { Survey } from '../_lib/schemas';
+import type { SurveyTier } from '../_lib/types';
 import NewSurveyForm from './NewSurveyForm';
 import SurveyAnswersPanel from './SurveyAnswersPanel';
 import SurveysTable from './SurveysTable';
@@ -15,7 +16,7 @@ import SurveysTable from './SurveysTable';
 interface BackerSurveysProps {
   campaignId: number;
   /** Reward tiers a survey can be sent to. */
-  tiers: AnalyticsTier[];
+  tiers: SurveyTier[];
 }
 
 /** Survey list (GET /api/surveys?campaignId=), a toggleable "New survey" form and the selected survey's answers. */

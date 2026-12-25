@@ -11,6 +11,11 @@ export function isUnauthorized(error: unknown) {
   return AppError.is(error) && error.status === 401;
 }
 
+/** True when the signed-in account isn't allowed to do this (e.g. an administrator on a member endpoint). */
+export function isForbidden(error: unknown) {
+  return AppError.is(error) && error.status === 403;
+}
+
 /** True when the backend answered 404 Not Found. */
 export function isNotFound(error: unknown) {
   return AppError.is(error) && error.status === 404;

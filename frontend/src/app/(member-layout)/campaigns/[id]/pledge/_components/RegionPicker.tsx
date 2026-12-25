@@ -3,22 +3,28 @@ import { formatCurrencyCents } from '@/lib/format';
 
 import type { Region, ShippingOption } from '../_lib/schemas';
 
+/** `ready` once the shipping options are known; until then no region is called "not shipped". */
+type OptionsState = 'ready' | 'loading' | 'failed';
+
 interface RegionPickerProps {
   regions: Region[];
   /** Regions the selected tier ships to, with their shipping cost. */
   options: ShippingOption[];
+  optionsState: OptionsState;
   selected: number | null;
   onSelect: (regionId: number) => void;
 }
 
-function costLabels(option: ShippingOption | undefined) {
+function costLabels(option: ShippingOption | undefined, state: OptionsState) {
+  if (state === 'loading') return { short: 'Checking…', long: 'Checking shipping…', ok: true };
+  if (state === 'failed') return { short: 'Unknown', long: 'Shipping cost unavailable', ok: true };
   if (!option) return { short: 'Not shipped', long: 'This reward doesn’t ship here', ok: false };
   const cost = formatCurrencyCents(option.shippingCost);
   return { short: `+${cost}`, long: `+${cost} shipping`, ok: true };
 }
 
 /** Radio cards for the shipping region; regions the tier doesn't ship to are shown in amber. */
-export default function RegionPicker({ regions, options, selected, onSelect }: RegionPickerProps) {
+export default function RegionPicker({ regions, options, optionsState, selected, onSelect }: RegionPickerProps) {
   return (
     <div className="flex flex-col gap-2.5 md:gap-3.5">
       <div className="flex flex-col gap-1">
@@ -30,7 +36,10 @@ export default function RegionPicker({ regions, options, selected, onSelect }: R
       <div role="radiogroup" aria-label="Shipping region" className="grid gap-2 sm:grid-cols-2 md:gap-2.5 xl:grid-cols-3">
         {regions.map((region) => {
           const on = region.regionId === selected;
-          const cost = costLabels(options.find((option) => option.regionId === region.regionId));
+          const cost = costLabels(
+            options.find((option) => option.regionId === region.regionId),
+            optionsState,
+          );
           return (
             <button
               key={region.regionId}

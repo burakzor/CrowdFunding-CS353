@@ -9,11 +9,14 @@ interface PledgeHeadingProps {
   campaignHref: string;
 }
 
-/** Desktop pledge heading: back link, simulated-payment note, title and the step list. */
+/**
+ * Desktop pledge heading: back link, simulated-payment note, title and the step list. Below `nav` only
+ * the <h1> stays, for screen readers; PledgeMobileHeader shows the rest.
+ */
 export default function PledgeHeading({ campaignTitle, campaignHref }: PledgeHeadingProps) {
   return (
-    <div className="hidden flex-col gap-4.5 md:flex">
-      <div className="flex items-center justify-between gap-4">
+    <div className="contents flex-col gap-4.5 nav:flex">
+      <div className="hidden items-center justify-between gap-4 nav:flex">
         <Link href={campaignHref} className="flex items-center gap-1.5 text-ui font-semibold no-underline">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M15 6l-6 6 6 6" />
@@ -28,8 +31,8 @@ export default function PledgeHeading({ campaignTitle, campaignHref }: PledgeHea
           <span>Simulated wallet payment</span>
         </span>
       </div>
-      <h1 className="m-0 font-display text-title font-bold tracking-tight lg:text-4xl">{`Back ${campaignTitle}`}</h1>
-      <ol aria-label="Pledge steps" className="m-0 flex list-none flex-wrap gap-x-6 gap-y-2 p-0 text-sm">
+      <h1 className="sr-only m-0 font-display nav:not-sr-only text-title font-bold tracking-tight lg:text-4xl">{`Back ${campaignTitle}`}</h1>
+      <ol aria-label="Pledge steps" className="m-0 hidden list-none flex-wrap gap-x-6 gap-y-2 p-0 text-sm nav:flex">
         {PLEDGE_STEPS.map((step, index) => {
           const done = index < CURRENT_STEP_INDEX;
           const current = index === CURRENT_STEP_INDEX;

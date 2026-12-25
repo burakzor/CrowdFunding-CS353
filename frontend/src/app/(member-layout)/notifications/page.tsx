@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 
+import MemberAccessGate from '@/app/(member-layout)/_components/MemberAccessGate';
 import ButtonLink from '@/components/ui/ButtonLink';
 import PageTitle from '@/components/ui/PageTitle';
 import { routes } from '@/constants/routes';
@@ -23,10 +24,12 @@ export default function NotificationsPage() {
           </ButtonLink>
         }
       />
-      <div className="flex flex-wrap items-start gap-6">
-        <NotificationsPanel />
-        <DeadlineReminders />
-      </div>
+      <MemberAccessGate description="Members get campaign news and deadline reminders here.">
+        <div className="flex flex-wrap items-start gap-6">
+          <NotificationsPanel />
+          <DeadlineReminders />
+        </div>
+      </MemberAccessGate>
     </main>
   );
 }

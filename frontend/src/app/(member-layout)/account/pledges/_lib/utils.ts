@@ -53,12 +53,16 @@ export function shipmentSteps(shipment: MyShipment): ShipmentStep[] {
   ];
 }
 
+/** True once the whole estimated delivery day (`YYYY-MM-DD`) is over. */
+export function isDeliveryOverdue(estimatedDelivery: string | null, today = new Date()) {
+  return estimatedDelivery !== null && new Date(`${estimatedDelivery}T23:59:59`) < today;
+}
+
 /** A backer can report a missing reward once the estimated delivery date has passed. */
-export function canReportShipment(shipment: MyShipment, today = new Date()) {
+export function canReportShipment(shipment: MyShipment) {
   if (shipment.status === 'DELIVERED') return false;
   if (shipment.status === 'LOST' || shipment.status === 'RETURNED' || shipment.late) return true;
-  if (!shipment.estimatedDelivery) return false;
-  return new Date(`${shipment.estimatedDelivery}T23:59:59`) < today;
+  return isDeliveryOverdue(shipment.estimatedDelivery);
 }
 
 /** Status pill for a backer's survey: closed and partly answered (e.g. seeded data) reads as such. */
@@ -70,4 +74,14 @@ export function surveyStatus(survey: BackerSurvey): { label: string; done: boole
   }
   if (answeredCount === 0) return { label: 'Closed · not answered', done: false };
   return { label: `Closed · ${answeredCount} of ${survey.questions.length} answered`, done: false };
+}
+
+/** The link if it is a real http(s) URL, else null: a stored `javascript:` or `data:` link must never be clickable. */
+export function safeDownloadUrl(link: string) {
+  try {
+    const { protocol } = new URL(link);
+    return protocol === 'https:' || protocol === 'http:' ? link : null;
+  } catch {
+    return null;
+  }
 }

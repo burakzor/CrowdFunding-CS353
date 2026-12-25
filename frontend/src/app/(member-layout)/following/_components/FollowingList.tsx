@@ -11,30 +11,36 @@ import { errorMessage } from '@/lib/http/error-message';
 import { useFollowing } from '../_lib/hooks/useFollowing';
 import CreatorRow from './CreatorRow';
 
+/** A copy of `ids` with `id` added or removed. */
+function withId(ids: ReadonlySet<number>, id: number, present: boolean): ReadonlySet<number> {
+  const next = new Set(ids);
+  if (present) next.add(id);
+  else next.delete(id);
+  return next;
+}
+
 /**
  * "Creators you follow" card (GET /api/me/following). Unfollowing keeps the row on screen, dimmed,
- * so it can be undone; the list drops it the next time the page loads.
+ * so it can be undone; the list drops it the next time the page is opened. Rows save independently.
  */
 export default function FollowingList() {
   const { data: creators, isPending, isError, error, refetch } = useFollowing();
   const toggle = useToggleFollow({ refreshFollowingList: false });
   const [unfollowed, setUnfollowed] = useState<ReadonlySet<number>>(() => new Set());
+  const [pendingIds, setPendingIds] = useState<ReadonlySet<number>>(() => new Set());
+  const [toggleError, setToggleError] = useState<unknown>(null);
   const followingCount = (creators ?? []).filter((creator) => !unfollowed.has(creator.creatorId)).length;
 
   function toggleFollow(creatorId: number) {
     const follow = unfollowed.has(creatorId);
-    toggle.mutate(
-      { creatorId, follow },
-      {
-        onSuccess: () =>
-          setUnfollowed((current) => {
-            const next = new Set(current);
-            if (follow) next.delete(creatorId);
-            else next.add(creatorId);
-            return next;
-          }),
-      },
-    );
+    setToggleError(null);
+    setPendingIds((current) => withId(current, creatorId, true));
+    // mutateAsync, because mutate() only runs its callbacks for the latest of several quick clicks.
+    void toggle
+      .mutateAsync({ creatorId, follow })
+      .then(() => setUnfollowed((current) => withId(current, creatorId, !follow)))
+      .catch((error: unknown) => setToggleError(error))
+      .finally(() => setPendingIds((current) => withId(current, creatorId, false)));
   }
 
   return (
@@ -54,9 +60,9 @@ export default function FollowingList() {
         </div>
         <span className="text-meta text-slate">Most recently followed first</span>
       </div>
-      {toggle.isError ? (
+      {toggleError ? (
         <p role="alert" className="m-0 border-b border-line px-6 py-3 text-sm text-danger">
-          {errorMessage(toggle.error)}
+          {errorMessage(toggleError)}
         </p>
       ) : null}
       {isError ? (
@@ -82,7 +88,7 @@ export default function FollowingList() {
               key={creator.creatorId}
               creator={creator}
               following={!unfollowed.has(creator.creatorId)}
-              pending={toggle.isPending && toggle.variables?.creatorId === creator.creatorId}
+              pending={pendingIds.has(creator.creatorId)}
               onToggleFollow={() => toggleFollow(creator.creatorId)}
             />
           ))}

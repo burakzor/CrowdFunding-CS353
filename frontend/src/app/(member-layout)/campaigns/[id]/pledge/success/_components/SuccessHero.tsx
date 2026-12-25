@@ -11,7 +11,13 @@ const OUTCOME: Record<PledgeStatus, (amount: string, deadline: string) => string
   HELD: (amount, deadline) =>
     `${amount} is now held from your wallet. It is collected on ${deadline} if the campaign stays funded — otherwise it is released back to you.`,
   CAPTURED: (amount) => `The campaign was funded and your ${amount} pledge has been collected.`,
-  REFUNDED: (amount) => `The campaign didn’t reach its goal, so your ${amount} pledge was released back to your wallet.`,
+  REFUNDED: (amount) => `The campaign didn’t reach its goal or was stopped, so your ${amount} pledge was released back to your wallet.`,
+};
+
+const HEADLINE: Record<PledgeStatus, (campaignName: string) => string> = {
+  HELD: (campaignName) => `You’re backing ${campaignName}!`,
+  CAPTURED: (campaignName) => `You backed ${campaignName}!`,
+  REFUNDED: (campaignName) => `Your pledge to ${campaignName} was released`,
 };
 
 /** Check mark, "You’re backing …!" headline and what happens to the pledged amount. */
@@ -24,7 +30,7 @@ export default function SuccessHero({ campaignName, amountLabel, deadline, statu
         </svg>
       </span>
       <h1 className="m-0 mt-2 font-display text-3xl leading-tight font-bold tracking-display lg:text-display">
-        {`You’re backing ${campaignName}!`}
+        {HEADLINE[status](campaignName)}
       </h1>
       <p className="m-0 max-w-140 text-body-lg leading-relaxed text-body">{OUTCOME[status](amountLabel, deadline)}</p>
     </div>

@@ -11,7 +11,8 @@ import type { ConfirmState } from '../_lib/types';
 
 interface ConfirmActionProps {
   state: ConfirmState;
-  total: number;
+  /** Null while the typed amount is invalid; the button is never `ready` then. */
+  total: number | null;
   onConfirm: () => void;
 }
 
@@ -44,7 +45,7 @@ export default function ConfirmAction({ state, total, onConfirm }: ConfirmAction
 
   return state === 'ready' ? (
     <Button key="confirm" variant="primary" size="xl" className="w-full" onClick={onConfirm}>
-      {`Confirm pledge · ${formatCurrencyCents(total)}`}
+      {`Confirm pledge · ${formatCurrencyCents(total ?? 0)}`}
     </Button>
   ) : (
     <Button key="blocked" disabled size="xl" className="w-full">

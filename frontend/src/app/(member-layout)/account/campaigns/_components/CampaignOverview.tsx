@@ -1,13 +1,13 @@
 import Link from 'next/link';
 
 import Badge from '@/components/ui/Badge';
-import ButtonLink from '@/components/ui/ButtonLink';
 import Card from '@/components/ui/Card';
 import { routes } from '@/constants/routes';
 
 import { CAMPAIGN_STATUS } from '../_lib/constants';
 import type { MyCampaign } from '../_lib/schemas';
 import { campaignSummary } from '../_lib/utils';
+import EditCampaignLink from './EditCampaignLink';
 
 interface CampaignOverviewProps {
   campaign: MyCampaign;
@@ -36,19 +36,15 @@ export default function CampaignOverview({ campaign }: CampaignOverviewProps) {
             <strong className="text-sm">Reason from the administrator</strong>
             <span className="text-sm leading-normal">{campaign.rejectionReason ?? 'No reason was given.'}</span>
           </div>
-          <div className="flex gap-2.5">
-            <ButtonLink href={routes.editCampaign(campaign.campaignId)}>Edit and resubmit</ButtonLink>
-          </div>
+          <EditCampaignLink campaign={campaign} label="Edit and resubmit" />
         </>
       ) : null}
       {campaign.status === 'DRAFT' ? (
-        <div key="draft" className="flex gap-2.5">
-          <ButtonLink href={routes.editCampaign(campaign.campaignId)}>Edit draft</ButtonLink>
-        </div>
+        <EditCampaignLink key="draft" campaign={campaign} label="Edit draft" />
       ) : null}
       {campaign.status === 'PENDING_REVIEW' ? (
         <p className="m-0 rounded-xl bg-amber-tint px-4 py-3.5 text-sm leading-normal text-amber-ink">
-          An administrator will approve or reject it. You can still edit the goal and deadline until it goes live.
+          Editing is locked while an administrator reviews it. If it is rejected, you can change it and submit it again.
         </p>
       ) : null}
     </Card>

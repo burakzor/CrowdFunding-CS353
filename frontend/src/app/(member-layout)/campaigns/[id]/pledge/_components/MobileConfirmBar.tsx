@@ -3,7 +3,7 @@ import ConfirmAction from './ConfirmAction';
 
 interface MobileConfirmBarProps {
   state: ConfirmState;
-  total: number;
+  total: number | null;
   deadline: string;
   onConfirm: () => void;
 }

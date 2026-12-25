@@ -11,10 +11,13 @@ interface PledgeMobileHeaderProps {
 
 const STEP_TEXT = `Step ${CURRENT_STEP_INDEX + 1} of ${PLEDGE_STEPS.length} · ${PLEDGE_STEPS[CURRENT_STEP_INDEX]}`;
 
-/** Phone-only pledge bar: back arrow, title, step and a three-segment progress bar. */
+/**
+ * Phone and tablet pledge bar, shown while the site header is hidden (below `nav`): back arrow, title,
+ * step and a three-segment progress bar. The page's <h1> is in PledgeHeading.
+ */
 export default function PledgeMobileHeader({ campaignName, campaignHref }: PledgeMobileHeaderProps) {
   return (
-    <div className="flex flex-col gap-2.5 border-b border-line bg-surface px-2 pt-2 pb-3.5 md:hidden">
+    <div className="flex flex-col gap-2.5 border-b border-line bg-surface px-2 pt-2 pb-3.5 nav:hidden">
       <div className="flex items-center gap-1">
         <Link
           href={campaignHref}
@@ -26,7 +29,7 @@ export default function PledgeMobileHeader({ campaignName, campaignHref }: Pledg
           </svg>
         </Link>
         <div className="flex flex-col">
-          <h1 className="m-0 text-base font-bold">{`Back ${campaignName}`}</h1>
+          <span className="text-base font-bold">{`Back ${campaignName}`}</span>
           <span className="text-xs text-slate">{STEP_TEXT}</span>
         </div>
       </div>
