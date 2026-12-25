@@ -51,6 +51,7 @@ public class AnalyticsService {
 
     @Transactional(readOnly = true)
     public List<CategoryStatsResponse> getCategoryStats(LocalDate from, LocalDate to) {
+        requireValidRange(from, to);
         return analyticsRepository.findCategoryStats(from, to).stream()
                 .map(c -> new CategoryStatsResponse(c.categoryId(), c.categoryName(), c.parentName(),
                         c.endedCampaigns(), c.successfulCampaigns(), c.successRate(),
@@ -60,6 +61,7 @@ public class AnalyticsService {
 
     @Transactional(readOnly = true)
     public List<TopCreatorResponse> getTopCreators(LocalDate from, LocalDate to, int limit) {
+        requireValidRange(from, to);
         requireValidLimit(limit);
         return analyticsRepository.findTopCreators(from, to, limit).stream()
                 .map(c -> new TopCreatorResponse(c.creatorId(), c.creatorName(), c.fundedCampaigns(),
@@ -69,6 +71,7 @@ public class AnalyticsService {
 
     @Transactional(readOnly = true)
     public List<TopReferrerResponse> getTopReferrers(LocalDate from, LocalDate to, int limit) {
+        requireValidRange(from, to);
         requireValidLimit(limit);
         return analyticsRepository.findTopReferrers(from, to, limit, platformProperties.referralRate()).stream()
                 .map(r -> new TopReferrerResponse(r.referrerId(), r.referrerName(), r.referredPledges(),
@@ -134,6 +137,12 @@ public class AnalyticsService {
     private static CreatorRecordResponse toResponse(CreatorRecord r) {
         return new CreatorRecordResponse(r.creatorId(), r.creatorName(), r.endedCampaigns(),
                 r.successfulCampaigns(), r.successRate(), r.deliveries(), r.lateDeliveries(), r.lateRate(), r.confirmedReports(), r.reliability());
+    }
+
+    private static void requireValidRange(LocalDate from, LocalDate to) {
+        if (from != null && to != null && from.isAfter(to)) {
+            throw new BadRequestException("INVALID_DATE_RANGE", "from cannot be after to");
+        }
     }
 
     private static void requireValidLimit(int limit) {

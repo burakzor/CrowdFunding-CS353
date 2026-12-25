@@ -69,6 +69,13 @@ class WalletFeatureTests {
     }
 
     @Test
+    void overflowingDepositReportsWalletLimit() throws Exception {
+        mvc.perform(deposit("{\"amount\":9999999999.99}"))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.code").value("WALLET_BALANCE_LIMIT_EXCEEDED"));
+    }
+
+    @Test
     void depositAddsToTheSpendableBalance() throws Exception {
         mvc.perform(deposit("{\"amount\": 100.25}"))
                 .andExpect(status().isOk())
@@ -122,7 +129,7 @@ class WalletFeatureTests {
     }
 
     @Test
-    void collectsPaysTheCreatorAndCreditsTheReferrer() {
+    void collectsPaysTheCreatorAndExcludesTheTeamReferrer() {
         jdbc.update("""
                 INSERT INTO Payout (campaign_id, gross_amount, platform_fee)
                 VALUES (:campaignId, 563.00, 28.15)
@@ -130,12 +137,12 @@ class WalletFeatureTests {
 
         assertThat(walletService.captureHolds(BOARD_GAME)).isEqualTo(3);
         walletService.payCreator(BOARD_GAME);
-        assertThat(walletService.creditReferrers(BOARD_GAME, new BigDecimal("0.02"))).isEqualTo(1);
+        assertThat(walletService.creditReferrers(BOARD_GAME, new BigDecimal("0.02"))).isZero();
 
         assertWallet(ELIF, "697.00", "55.00");
         assertWallet(ZEYNEP, "1285.00", "65.00");
         assertWallet(MERT, "967.35", "0.00"); // 432.50 + 534.85
-        assertWallet(CAN, "290.96", "10.00"); // 2% of Elif's 48.00
+        assertWallet(CAN, "290.00", "10.00"); // Can is a manager for this campaign.
     }
 
     @Test

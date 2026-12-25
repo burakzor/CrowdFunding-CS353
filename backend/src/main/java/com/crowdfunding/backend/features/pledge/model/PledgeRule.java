@@ -5,7 +5,7 @@ import java.util.function.Predicate;
 /** The checks of S3, in the order they are reported. The name is the error code the frontend receives. */
 public enum PledgeRule {
     CAMPAIGN_NOT_LIVE(PledgeValidation::campaignIsLive, "Funding has ended or has not started"),
-    TIER_NOT_SHIPPED(PledgeValidation::tierShipsToRegion, "This reward does not ship to the selected region"),
+    TIER_NOT_SHIPPED(PledgeValidation::tierShipsToRegion, "Choose a supported region that matches your shipping address"),
     SHIPPING_ADDRESS_REQUIRED(PledgeValidation::hasAddressIfPhysical,
             "Add a shipping address to your profile to back a physical reward"),
     AMOUNT_TOO_LOW(PledgeValidation::amountCoversMinPlusShipping,

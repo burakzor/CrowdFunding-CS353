@@ -11,5 +11,6 @@ import jakarta.validation.constraints.NotNull;
 public record LoginRequest(
         @NotBlank String login,
         @NotBlank String password,
-        @NotNull AuthUser.Role accountType) {
+        @NotNull AuthUser.Role accountType,
+        Boolean rememberMe) {
 }

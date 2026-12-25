@@ -56,8 +56,9 @@ public class PledgeController {
     }
 
     @GetMapping("/referrers/{referrerId}")
-    public ReferrerResponse getReferrer(@AuthenticationPrincipal AuthUser user, @PathVariable int referrerId) {
-        return pledgeService.getReferrer(user.userId(), referrerId);
+    public ReferrerResponse getReferrer(@AuthenticationPrincipal AuthUser user, @PathVariable int referrerId,
+                                        @RequestParam(required = false) Integer campaignId) {
+        return pledgeService.getReferrer(user.userId(), referrerId, campaignId);
     }
 
     @PostMapping("/check")

@@ -3,8 +3,10 @@ package com.crowdfunding.backend.features.user;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -41,6 +43,33 @@ class AdminUserTests {
     private NamedParameterJdbcTemplate jdbc;
 
     @Test
+    void deniedMemberEndpointUsesApiErrorFormat() throws Exception {
+        send(get("/api/wallet"), ADMIN, "").andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"))
+                .andExpect(jsonPath("$.message").isNotEmpty());
+    }
+
+    @Test
+    void onlyConfiguredDevelopmentOriginsAreAllowed() throws Exception {
+        for (String origin : new String[]{"http://localhost:3000", "http://localhost:3001"}) {
+            mvc.perform(options("/api/me").header("Origin", origin).header("Access-Control-Request-Method", "GET"))
+                    .andExpect(status().isOk()).andExpect(header().string("Access-Control-Allow-Origin", origin));
+        }
+        mvc.perform(options("/api/me").header("Origin", "https://other.example")
+                        .header("Access-Control-Request-Method", "GET"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void rememberMeExtendsOnlyTheRequestedSession() throws Exception {
+        var session = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content("""
+                {"login":"elif","password":"password123","accountType":"MEMBER","rememberMe":true}
+                """)).andExpect(status().isOk()).andReturn().getRequest().getSession(false);
+        assertThat(session.getMaxInactiveInterval()).isEqualTo(14 * 24 * 60 * 60);
+    }
+
+    @Test
     void listsUsersWithTheirRolesButNoPassword() throws Exception {
         send(get("/api/admin/users"), ADMIN, "")
                 .andExpect(status().isOk())
@@ -75,7 +104,10 @@ class AdminUserTests {
     void inactiveUserCannotLogInUntilReactivated(String newStatus) throws Exception {
         login("elif", SEED_PASSWORD, "MEMBER").andExpect(status().isOk());
         changeStatus(4, newStatus).andExpect(status().isOk()).andExpect(jsonPath("$.status").value(newStatus));
-        login("elif", SEED_PASSWORD, "MEMBER").andExpect(status().isUnauthorized());
+        login("elif", SEED_PASSWORD, "MEMBER").andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCOUNT_" + newStatus));
+        login("elif", "wrong-password", "MEMBER").andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
         changeStatus(4, "ACTIVE").andExpect(status().isOk());
         login("elif", SEED_PASSWORD, "MEMBER").andExpect(status().isOk());
     }

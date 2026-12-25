@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -15,6 +16,8 @@ import java.math.BigDecimal;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -90,6 +93,54 @@ class PledgeFlowTests {
         assertWallet(newBacker, "40.00", "60.00");
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {DENIZ, MERT})
+    void ignoresCampaignInsidersOnConfirmation(int referrerId) throws Exception {
+        confirm("""
+                {"campaignId":1,"tierNo":2,"regionId":1,"amount":10,"referrerId":%d}
+                """.formatted(referrerId))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.pledge.referrerName").doesNotExist());
+    }
+
+    @Test
+    void rechecksTheTeamAtSettlement() {
+        int campaignId = insertOverdueCampaign("110.00");
+        jdbc.update("INSERT INTO TeamMember (campaign_id, member_id, role) VALUES (:id, 4, 'MANAGER')",
+                Map.of("id", campaignId));
+        deadlineService.settle(campaignId);
+        assertWallet(ELIF, "697.00", "103.00");
+        assertThat(count("Referral", campaignId, "CREDITED")).isZero();
+    }
+
+    @Test
+    void largeProgressIsCappedWithoutChangingMoney() throws Exception {
+        int campaignId = jdbc.queryForObject("""
+                INSERT INTO Campaign (creator_id, category_id, admin_id, title, description, funding_goal,
+                                      start_date, deadline, status, decision, review_date)
+                VALUES (2, 2, 1, 'Tiny goal', 'Progress test', 0.01, CURRENT_TIMESTAMP,
+                        CURRENT_TIMESTAMP + INTERVAL '1 day', 'LIVE', 'APPROVED', CURRENT_TIMESTAMP)
+                RETURNING campaign_id
+                """, Map.of(), Integer.class);
+        Map<String, Integer> campaign = Map.of("id", campaignId);
+        jdbc.update("INSERT INTO RewardTier (campaign_id, tier_no, title, min_amount) VALUES (:id, 1, 'T', 1)",
+                campaign);
+        jdbc.update("""
+                WITH item AS (
+                    INSERT INTO RewardItem (campaign_id, name) VALUES (:id, 'Book') RETURNING item_id
+                ), digital AS (
+                    INSERT INTO DigitalItem (item_id, link) SELECT item_id, 'https://example.com/book' FROM item
+                )
+                INSERT INTO Includes (campaign_id, tier_no, item_id, quantity) SELECT :id, 1, item_id, 1 FROM item
+                """, campaign);
+        jdbc.update("UPDATE Wallet SET balance = 3000000 WHERE member_id = :id", Map.of("id", newBacker));
+        confirm("""
+                {"campaignId":%d,"tierNo":1,"regionId":1,"amount":3000000}
+                """.formatted(campaignId)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.currentAmount").value(3000000.0))
+                .andExpect(jsonPath("$.progressPct").value(Integer.MAX_VALUE));
+    }
+
     @Test
     void invalidReferrerDoesNotStopThePledge() throws Exception {
         confirm("{\"campaignId\": 1, \"tierNo\": 2, \"regionId\": 4, \"amount\": 10, \"referrerId\": 9999}")
@@ -119,6 +170,35 @@ class PledgeFlowTests {
         // The digital tier needs no address.
         confirm("{\"campaignId\": 1, \"tierNo\": 2, \"regionId\": 1, \"amount\": 10}")
                 .andExpect(status().isCreated());
+    }
+
+    @Test
+    void pendingPhysicalRewardsRequireAnAddressInTheSameRegion() throws Exception {
+        mvc.perform(put("/api/me/address").with(member(ELIF)).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.code").value("SHIPPING_ADDRESS_REQUIRED"));
+    }
+
+    @Test
+    void cannotSwitchCountriesToBypassShipping() throws Exception {
+        mvc.perform(put("/api/me/address").with(member(ELIF)).contentType(MediaType.APPLICATION_JSON).content("""
+                {"street":"Main Street","city":"Paris","postalCode":"75001","country":"France"}
+                """)).andExpect(status().isUnprocessableContent());
+    }
+
+    @Test
+    void capturedPhysicalPledgeWithoutShipmentStillNeedsAnAddress() throws Exception {
+        jdbc.update("UPDATE Pledge SET status = 'REFUNDED' WHERE backer_id = 4 AND status = 'HELD'", Map.of());
+        jdbc.update("DELETE FROM Shipment WHERE backer_id = 4 AND campaign_id = 5", Map.of());
+        mvc.perform(put("/api/me/address").with(member(ELIF)).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isUnprocessableContent());
+    }
+
+    @Test
+    void shippedAndRefundedPledgesDoNotBlockClearingAnAddress() throws Exception {
+        jdbc.update("UPDATE Pledge SET status = 'REFUNDED' WHERE backer_id = 4 AND status = 'HELD'", Map.of());
+        mvc.perform(put("/api/me/address").with(member(ELIF)).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isOk());
     }
 
     @Test

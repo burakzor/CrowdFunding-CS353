@@ -13,6 +13,7 @@ import com.crowdfunding.backend.common.exception.ForbiddenException;
 import com.crowdfunding.backend.common.exception.NotFoundException;
 import com.crowdfunding.backend.features.pledge.dto.request.PledgeCheckRequest;
 import com.crowdfunding.backend.features.pledge.dto.response.PledgeCheckResponse;
+import com.crowdfunding.backend.features.pledge.model.ShippingDestination;
 import com.crowdfunding.backend.features.pledge.service.PledgeService;
 import com.crowdfunding.backend.security.AuthUser;
 import java.math.BigDecimal;
@@ -77,7 +78,7 @@ class PledgeValidationTests {
 
     @Test
     void listsOnlyRegionsEveryPhysicalItemShipsTo() throws Exception {
-        mvc.perform(get("/api/pledges/shipping-options?campaignId=1&tierNo=1").with(member(newBacker)))
+        mvc.perform(get("/api/pledges/shipping-options?campaignId=1&tierNo=1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(3))
                 .andExpect(jsonPath("$[0].regionName").value("Europe"))
@@ -102,6 +103,43 @@ class PledgeValidationTests {
     @Test
     void unknownTierHasNoShippingOptions() {
         assertThatThrownBy(() -> pledgeService.getShippingOptions(LAMP, 99)).isInstanceOf(NotFoundException.class);
+    }
+
+    @Test
+    void fractionalTierCannotBeSilentlyTruncated() throws Exception {
+        mvc.perform(post("/api/pledges/check").with(member(newBacker)).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"campaignId":1,"tierNo":1.5,"regionId":1,"amount":55.50}
+                                """))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
+    }
+
+    @Test
+    void resolvesCountryNamesAndCodesWithoutAcceptingUnknownDestinations() {
+        assertThat(ShippingDestination.matches(" TÜRKİYE ", "Turkey")).isTrue();
+        assertThat(ShippingDestination.matches("DE", "Europe")).isTrue();
+        assertThat(ShippingDestination.matches("USA", "North America")).isTrue();
+        assertThat(ShippingDestination.matches("Japan", "Rest of World")).isTrue();
+        assertThat(ShippingDestination.matches("unknown", "Rest of World")).isFalse();
+    }
+
+    @Test
+    void checksCountryOnlyForPhysicalRewards() {
+        assertThat(failures(newBacker, LAMP, 1, 2, "80")).containsExactly("TIER_NOT_SHIPPED");
+        jdbc.update("UPDATE Backer SET country = 'Germany' WHERE user_id = :id", Map.of("id", newBacker));
+        assertThat(failures(newBacker, LAMP, 1, TURKEY, "80")).containsExactly("TIER_NOT_SHIPPED");
+        assertThat(failures(newBacker, LAMP, 1, 2, "80")).isEmpty();
+        assertThat(failures(newBacker, LAMP, 2, TURKEY, "10")).isEmpty();
+    }
+
+    @Test
+    void campaignLookupExcludesOwnerAndTeam() throws Exception {
+        for (int id : List.of(DENIZ, MERT)) {
+            mvc.perform(get("/api/pledges/referrers/" + id + "?campaignId=1").with(member(newBacker)))
+                    .andExpect(status().isNotFound());
+        }
+        mvc.perform(get("/api/pledges/referrers/4?campaignId=1").with(member(newBacker)))
+                .andExpect(status().isOk());
     }
 
     // S2 and S3
@@ -198,7 +236,7 @@ class PledgeValidationTests {
     void rejectsSelfAdminAndSuspendedReferrers() {
         jdbc.update("UPDATE Users SET account_status = 'SUSPENDED' WHERE user_id = :id", Map.of("id", ELIF));
         for (int referrer : List.of(newBacker, 1, ELIF)) {
-            assertThatThrownBy(() -> pledgeService.getReferrer(newBacker, referrer))
+            assertThatThrownBy(() -> pledgeService.getReferrer(newBacker, referrer, LAMP))
                     .isInstanceOf(NotFoundException.class);
         }
     }

@@ -73,13 +73,12 @@ public class UserRepository {
     }
 
     // L1. The unique lower() indexes and chk_user_name guarantee at most one row.
-    public Optional<User> findActiveByLogin(String login) {
+    public Optional<User> findByLogin(String login) {
         String sql = """
                 SELECT user_id, full_name, user_name, user_email, password,
                        account_status, registration_date, phone_number
                 FROM Users
-                WHERE (lower(user_name) = lower(:login) OR lower(user_email) = lower(:login))
-                  AND account_status = 'ACTIVE'
+                WHERE lower(user_name) = lower(:login) OR lower(user_email) = lower(:login)
                 """;
         return jdbc.query(sql, Map.of("login", login), USER_MAPPER).stream().findFirst();
     }
@@ -259,6 +258,22 @@ public class UserRepository {
         params.put("fullName", fullName);
         params.put("phoneNumber", phoneNumber);
         return jdbc.update(sql, params);
+    }
+
+    // Called after updating Backer so a concurrent pledge cannot validate the old address.
+    public List<String> pendingShippingRegions(int userId) {
+        String sql = """
+                SELECT DISTINCT r.region_name
+                FROM Pledge p
+                INNER JOIN ShippingRegion r ON r.region_id = p.region_id
+                LEFT JOIN Shipment sh ON sh.backer_id = p.backer_id AND sh.campaign_id = p.campaign_id
+                WHERE p.backer_id = :userId
+                  AND (p.status = 'HELD' OR (p.status = 'CAPTURED' AND sh.ship_date IS NULL))
+                  AND EXISTS (SELECT 1 FROM Includes i
+                              INNER JOIN PhysicalItem pi ON pi.item_id = i.item_id
+                              WHERE i.campaign_id = p.campaign_id AND i.tier_no = p.tier_no)
+                """;
+        return jdbc.queryForList(sql, Map.of("userId", userId), String.class);
     }
 
     // 0 rows: the user is not a backer.

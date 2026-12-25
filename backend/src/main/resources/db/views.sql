@@ -1,11 +1,11 @@
 -- V1. current_amount() of Campaign and the values derived from it.
 -- Refunded pledges count only for failed or suspended campaigns, so their
 -- pages still show how much was pledged before the pledges were released.
-CREATE VIEW CampaignProgress AS
+CREATE OR REPLACE VIEW CampaignProgress AS
 SELECT c.campaign_id,
        COALESCE(SUM(p.amount), 0) AS current_amount,
        COUNT(p.backer_id) AS backer_count,
-       FLOOR(100 * COALESCE(SUM(p.amount), 0) / c.funding_goal)::INT
+       LEAST(FLOOR(100 * COALESCE(SUM(p.amount), 0) / c.funding_goal), 2147483647)::INT
            AS progress_pct,
        CASE WHEN c.deadline IS NULL THEN NULL
             ELSE GREATEST(0, CEIL(EXTRACT(EPOCH FROM
@@ -19,7 +19,7 @@ LEFT OUTER JOIN Pledge p ON p.campaign_id = c.campaign_id
 GROUP BY c.campaign_id, c.funding_goal, c.deadline;
 
 -- V2. Cards of the Explore page: live campaigns whose deadline has not passed.
-CREATE VIEW LiveCampaignCard AS
+CREATE OR REPLACE VIEW LiveCampaignCard AS
 SELECT c.campaign_id, c.title, c.description, c.funding_goal,
        c.start_date, c.deadline,
        c.category_id, cat.name AS category_name,

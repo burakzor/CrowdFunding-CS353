@@ -117,6 +117,29 @@ class AnalyticsFeatureTests {
     }
 
     @Test
+    void rejectsReversedRangesOnEveryPeriodReport() throws Exception {
+        for (String report : new String[]{"categories", "top-creators", "top-referrers"}) {
+            open("/api/admin/analytics/" + report + "?from=2026-01-02&to=2026-01-01", ADMIN)
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_DATE_RANGE"));
+        }
+    }
+
+    @Test
+    void suspensionCountsOnceOnTheDecisionDate() throws Exception {
+        jdbc.update("UPDATE Campaign SET status = 'SUSPENDED' WHERE campaign_id = 1", Map.of());
+        jdbc.update("""
+                INSERT INTO Notification (member_id, campaign_id, type, message, created_at)
+                VALUES (2, 1, 'CAMPAIGN_SUSPENDED', 'Suspended', '2000-06-01'),
+                       (3, 1, 'CAMPAIGN_SUSPENDED', 'Suspended', '2000-06-01')
+                """, Map.of());
+        String url = "/api/admin/analytics/categories";
+        open(url + "?from=2000-06-01&to=2000-06-01", ADMIN)
+                .andExpect(jsonPath("$[0].endedCampaigns").value(1));
+        open(url + "?from=2000-06-02", ADMIN)
+                .andExpect(jsonPath("$[?(@.categoryName=='Gadgets')].endedCampaigns").value(0));
+    }
+
+    @Test
     void parentCategoryIncludesItsSubcategories() throws Exception {
         jdbc.update("UPDATE Campaign SET status = 'FAILED' WHERE campaign_id = 1", Map.of());
         String url = "/api/admin/analytics/categories";
@@ -209,7 +232,7 @@ class AnalyticsFeatureTests {
         open("/api/analytics/referrals", CAN)
                 .andExpect(jsonPath("$.referredPledges").value(1))
                 .andExpect(jsonPath("$.earnedCredit").value(0))
-                .andExpect(jsonPath("$.pendingCredit").value(0.96));
+                .andExpect(jsonPath("$.pendingCredit").value(0)); // Can is on the team of campaign 2.
         open("/api/analytics/referrals", MERT).andExpect(jsonPath("$.campaigns.length()").value(0));
     }
 
