@@ -10,7 +10,9 @@
 
 | Sorumlu | Critical | High | Medium | Low | Toplam |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **Backend Ekibi** *(8 sadece BE + 12 Ortak/Yeni BE)* | 1 | 7 | 11 | 1 | **20** *(+1 CORS notu)* |
+| **Backend — Burak** *(Kampanya & Ödül)* | 1 | 2 | 3 | 1 | **7** |
+| **Backend — Yavuz** *(Para, Teslimat & Analitik)* | 0 | 2 | 4 | 0 | **6** |
+| **Backend — Taha** *(Oturum, Güvenlik & Yorumlar)* | 0 | 3 | 4 | 0 | **7** *(+1 CORS notu)* |
 | **Frontend — Talha (Group A)** | 1 | 8 | 19 | 7 | **35** *(dosya çakışması yok)* |
 | **Frontend — Ege (Group B)** | 1 | 6 | 8 | 7 | **22** *(dosya çakışması yok)* |
 | **Tekilleştirilmiş Genel Toplam** | **1** | **16** | **30** | **12** | **59 benzersiz açık bug** |
@@ -21,17 +23,19 @@
 
 ## 1. Backend Ekibi (20 Bug + 1 Config Notu)
 
-### Critical (1)
+> **Bölüşüm:** Burak 7, Yavuz 6, Taha 7 bug + CORS notu. Her bug tek kişide sayılır ve dosyalar çakışmayacak şekilde ayrılmıştır. Tek istisna BUG-03: `CampaignService.eligibility()` kısmını Burak yapar, bug Taha'da sayılır.
+
+### 1.1 Backend — Burak (7 Bug) — Kampanya & Ödül
+
+> **Kapsam:** `features/campaign` (`CampaignService`, `CampaignRepository`, `CampaignRequest`) ve `features/reward` (`RewardService`, `ItemRequest`, `ShippingRequest`).
+
+#### Critical (1)
 - **[BUG-01] Dijital ödül indirme linkinde Stored XSS (`javascript:` / `data:` kabul ediliyor)** *(Ortak — BE kısmı)*
   - **Yer:** `backend/src/main/java/com/crowdfunding/backend/features/reward/dto/request/ItemRequest.java:16`, `RewardService.java:70-85`
   - **Sorun:** `link` alanında protokol kontrolü yok; `javascript:alert(1)` ve `data:text/html,...` `201 Created` ile kaydediliyor.
   - **Çözüm:** `URI.create(link)` ile yalnızca `http` / `https` şeması ve geçerli `host` zorunlu kılınmalı.
 
-### High (7)
-- **[BUG-03] Admin'in üye uçlarına isteğinde boş gövdeli `403` ve yanlış `eligibility` yanıtı** *(Ortak — BE kısmı)*
-  - **Yer:** `SecurityConfig.java:49-50`, `CampaignService.java:287-293`
-  - **Sorun:** `403` yanıtında standart JSON `ErrorResponse` dönmüyor; `GET /api/campaigns/{id}/eligibility` admin oturumuna `{"campaignIsLive":true,"notOwnerOrTeam":true}` dönüyor.
-  - **Çözüm:** `accessDeniedHandler` standart JSON `ErrorResponse` dönmeli; `eligibility()` admin kullanıcılar için üye olmadığını belirtmeli.
+#### High (2)
 - **[BUG-05] `LIVE`, `SUCCESSFUL`, `FAILED` ve `SUSPENDED` kampanyalarda ekip daveti açılıp kabul edilebiliyor**
   - **Yer:** `CampaignService.java:209-237`, `CampaignRepository.java:328-349`
   - **Sorun:** `invite()` ve `respond(accept=true)` kampanya durumunu (`status`) kontrol etmiyor; askıya alınmış veya bitmiş kampanyalara yeni ekip üyesi eklenebiliyor.
@@ -40,14 +44,23 @@
   - **Yer:** `CampaignRepository.java:213`, `CampaignRequest.java`
   - **Sorun:** Tam 60 gün (`bugün + 60g`) `CURRENT_TIMESTAMP + INTERVAL '60 days'` nedeniyle reddedilirken, bugün (`0 gün`) bitişli kampanya `POST /submit` ile `204` geçiyor.
   - **Çözüm:** Minimum (örn. en az 1 gün / 24 saat) ve maksimum (60 takvim günü) süre kuralı `create`/`update`/`submit` ve frontend ile tek semantikte eşitlenmeli.
-- **[BUG-09] `SUSPENDED` / `DISABLED` hesaplar girişte yanıltıcı "Wrong password" (`401`) alıyor**
-  - **Yer:** `UserRepository.java:74-83`, `AuthService.java:70-75`
-  - **Sorun:** `findActiveByLogin()` sorgusunda `AND account_status = 'ACTIVE'` bulunduğu için askıdaki hesap doğru şifreyle bile `401 INVALID_CREDENTIALS` alıyor.
-  - **Çözüm:** Kullanıcı durum filtresi olmadan çekilip şifre doğrulandıktan sonra `account_status != ACTIVE` ise `403 ACCOUNT_SUSPENDED` / `ACCOUNT_DISABLED` dönülmeli.
-- **[BUG-10] `GET /api/pledges/shipping-options` oturumsuz kullanıcıya `401` dönüyor** *(Ortak — BE kısmı)*
-  - **Yer:** `SecurityConfig.java:53-63`
-  - **Sorun:** Salt-okunur herkese açık kargo seçenekleri ucu `.hasRole("MEMBER")` altında kaldığı için oturumsuz `/campaigns/[id]/pledge` sayfası kırılıyor.
-  - **Çözüm:** `GET /api/pledges/shipping-options` `permitAll()` yapılmalı.
+
+#### Medium (3)
+- **[BUG-16] Explore aramasında kaçışsız `ILIKE` joker karakterleri (`%`, `_`)** — `CampaignRepository.java:108,126`: `?q=%25` veya `_` tüm kampanyaları döndürüyor (`STRPOS(LOWER(...), LOWER(:q)) > 0` kullanılmalı).
+- **[BUG-25] Fiziksel ödül tahmini teslimat tarihi kampanya bitişinden önce seçilebiliyor** *(Ortak — BE kısmı)* — `ShippingRequest.java:14`, `RewardService.saveItem`, `CampaignRepository.submit`: `estimated_delivery_date > deadline` kontrolü eklenmeli.
+- **[BUG-29] `fundingGoal` yükseltilince mevcut stretch goal'lar sessizce geçersizleşiyor** *(Ortak — BE kısmı)* — `CampaignRepository.save()`: yeni `fundingGoal` mevcut stretch goal'lardan büyük/eşitse uyarı/hata verilmeli.
+
+#### Low (1)
+- **[BUG-59] Davetli kişi kampanyaya bağış yapınca daveti kabul edemiyor, davet reddedilene kadar pending kalıyor** *(Yeni)* — Destek kaydı oluşunca bekleyen davet otomatik geçersizleştirilebilir veya UI/BE mesajı netleştirilebilir.
+
+#### Ortak iş (sayıya dahil değil)
+- **[BUG-03 — Burak kısmı]** `CampaignService.java:287-293`: `eligibility()` admin kullanıcılar için üye olmadığını belirtmeli. Bug'ın kendisi ve `SecurityConfig` kısmı Taha'da (1.3).
+
+### 1.2 Backend — Yavuz (6 Bug) — Para, Teslimat & Analitik
+
+> **Kapsam:** `features/pledge`, `features/wallet`, `features/fulfillment`, `features/analytics`, `views.sql`, `GlobalExceptionHandler.java` ve BUG-12 için `UserService.java`.
+
+#### High (2)
 - **[BUG-12] Destekçi bölge kısıtını atlayabiliyor ve aktif fiziksel desteği varken adresini silebiliyor**
   - **Yer:** `PledgeRepository.java:144-150`, `UserService.java:47-61`
   - **Sorun:** `validate()` yalnızca `b.street IS NOT NULL` bakıyor (ülke-bölge eşleşmesi yok); `PUT /api/me/address` aktif `HELD` veya gönderilmemiş `CAPTURED` fiziksel destek varken adresin tamamen silinmesine (`NULL`) izin veriyor ve fulfillment aşamasında `422 ADDRESS_MISSING` kırılmasına yol açıyor.
@@ -57,21 +70,37 @@
   - **Sorun:** `findReferrer` yalnızca `m.user_id <> :backerId` kontrol ediyor; referans olan kişinin kampanyanın sahibi (`creator_id`) veya `TeamMember` üyesi olup olmadığına bakmıyor.
   - **Çözüm:** `findReferrer` `campaignId` alarak kampanya sahibi ve ekip üyelerini referans olarak hariç tutmalı.
 
-### Medium (11)
-- **[BUG-16] Explore aramasında kaçışsız `ILIKE` joker karakterleri (`%`, `_`)** — `CampaignRepository.java:108,126`: `?q=%25` veya `_` tüm kampanyaları döndürüyor (`STRPOS(LOWER(...), LOWER(:q)) > 0` kullanılmalı).
-- **[BUG-17] Yorumda uzunluk sınırı yok (100KB–200KB kabul ediliyor)** *(Ortak — BE kısmı)* — `CommentRequest.java:9-12`: `@Size(max = 4000)` eklenmeli.
-- **[BUG-18] 2+ seviye yanıta yanıt kabul ediliyor ama UI'da kayboluyor** *(Ortak — BE kısmı)* — `CommentRepository.java:59-65`: `hasParent()` içine `AND parent_comment_id IS NULL` eklenmeli.
-- **[BUG-21] "Keep me logged in" (opsiyonel)** *(Ortak — BE kısmı)* — Desteklenecekse `LoginRequest.rememberMe` ile oturum çerezi ömrü uzatılmalı (yoksa FE kutuyu kaldıracak).
-- **[BUG-25] Fiziksel ödül tahmini teslimat tarihi kampanya bitişinden önce seçilebiliyor** *(Ortak — BE kısmı)* — `ShippingRequest.java:14`, `RewardService.saveItem`, `CampaignRepository.submit`: `estimated_delivery_date > deadline` kontrolü eklenmeli.
+#### Medium (4)
 - **[BUG-26] Final teslimat raporu durumlarında boşluklu `resolutionNote` kabul ediliyor** — `DeliveryReportService.java:74-82`: `next.isFinal() && note == null` ise `400 RESOLUTION_NOTE_REQUIRED` dönülmeli.
-- **[BUG-29] `fundingGoal` yükseltilince mevcut stretch goal'lar sessizce geçersizleşiyor** *(Ortak — BE kısmı)* — `CampaignRepository.save()`: yeni `fundingGoal` mevcut stretch goal'lardan büyük/eşitse uyarı/hata verilmeli.
-- **[BUG-30] Jackson `ACCEPT_FLOAT_AS_INT` ondalıklı sayıları integer alanlarda sessizce kesiyor** — `application.properties`: `spring.jackson.deserialization.accept-float-as-int=false` eklenmeli (`1.5` → `1` kesmesi önlensin).
 - **[BUG-32] Admin analytics ters tarih aralığını (`from > to`) `200` ile kabul ediyor ve askıdaki kampanyalar gelecekteki `deadline` gününde sayılıyor** — `AnalyticsService.java:53-76`, `AnalyticsRepository.java:203-210`.
 - **[BUG-34] Cüzdan `NUMERIC(12,2)` taşması yanıltıcı `409 CONSTRAINT_VIOLATION` dönüyor** — `WalletRepository.java:58-68`, `GlobalExceptionHandler.java:70-74`: `SQLSTATE 22003` / bakiye üst sınırı `422 WALLET_BALANCE_LIMIT_EXCEEDED` dönmeli.
 - **[BUG-58] Çok küçük hedefe büyük bağışta (`$0.01` / `$3M`) `progress_pct` 32-bit `INT` taşması (`409`)** *(Yeni)* — `backend/src/main/resources/db/views.sql:8`: `FLOOR(100 * SUM / goal)::INT` cast'i taşıyor; `BIGINT` veya üst tavan (`LEAST(..., 2147483647)`) kullanılmalı.
 
-### Low (1) + Config Notu
-- **[BUG-59] Davetli kişi kampanyaya bağış yapınca daveti kabul edemiyor, davet reddedilene kadar pending kalıyor** *(Yeni)* — Destek kaydı oluşunca bekleyen davet otomatik geçersizleştirilebilir veya UI/BE mesajı netleştirilebilir.
+### 1.3 Backend — Taha (7 Bug + Config Notu) — Oturum, Güvenlik & Yorumlar
+
+> **Kapsam:** `SecurityConfig.java`, `features/user` (`AuthService`, `UserRepository`, `LoginRequest`; `UserService` hariç), `features/comment`, `application.properties`.
+
+#### High (3)
+- **[BUG-03] Admin'in üye uçlarına isteğinde boş gövdeli `403` ve yanlış `eligibility` yanıtı** *(Ortak — BE kısmı)*
+  - **Yer:** `SecurityConfig.java:49-50`, `CampaignService.java:287-293`
+  - **Sorun:** `403` yanıtında standart JSON `ErrorResponse` dönmüyor; `GET /api/campaigns/{id}/eligibility` admin oturumuna `{"campaignIsLive":true,"notOwnerOrTeam":true}` dönüyor.
+  - **Çözüm:** `accessDeniedHandler` standart JSON `ErrorResponse` dönmeli; `eligibility()` admin kullanıcılar için üye olmadığını belirtmeli.
+- **[BUG-09] `SUSPENDED` / `DISABLED` hesaplar girişte yanıltıcı "Wrong password" (`401`) alıyor**
+  - **Yer:** `UserRepository.java:74-83`, `AuthService.java:70-75`
+  - **Sorun:** `findActiveByLogin()` sorgusunda `AND account_status = 'ACTIVE'` bulunduğu için askıdaki hesap doğru şifreyle bile `401 INVALID_CREDENTIALS` alıyor.
+  - **Çözüm:** Kullanıcı durum filtresi olmadan çekilip şifre doğrulandıktan sonra `account_status != ACTIVE` ise `403 ACCOUNT_SUSPENDED` / `ACCOUNT_DISABLED` dönülmeli.
+- **[BUG-10] `GET /api/pledges/shipping-options` oturumsuz kullanıcıya `401` dönüyor** *(Ortak — BE kısmı)*
+  - **Yer:** `SecurityConfig.java:53-63`
+  - **Sorun:** Salt-okunur herkese açık kargo seçenekleri ucu `.hasRole("MEMBER")` altında kaldığı için oturumsuz `/campaigns/[id]/pledge` sayfası kırılıyor.
+  - **Çözüm:** `GET /api/pledges/shipping-options` `permitAll()` yapılmalı.
+
+#### Medium (4)
+- **[BUG-17] Yorumda uzunluk sınırı yok (100KB–200KB kabul ediliyor)** *(Ortak — BE kısmı)* — `CommentRequest.java:9-12`: `@Size(max = 4000)` eklenmeli.
+- **[BUG-18] 2+ seviye yanıta yanıt kabul ediliyor ama UI'da kayboluyor** *(Ortak — BE kısmı)* — `CommentRepository.java:59-65`: `hasParent()` içine `AND parent_comment_id IS NULL` eklenmeli.
+- **[BUG-21] "Keep me logged in" (opsiyonel)** *(Ortak — BE kısmı)* — Desteklenecekse `LoginRequest.rememberMe` ile oturum çerezi ömrü uzatılmalı (yoksa FE kutuyu kaldıracak).
+- **[BUG-30] Jackson `ACCEPT_FLOAT_AS_INT` ondalıklı sayıları integer alanlarda sessizce kesiyor** — `application.properties`: `spring.jackson.deserialization.accept-float-as-int=false` eklenmeli (`1.5` → `1` kesmesi önlensin).
+
+#### Config Notu
 - **[NOT — CORS]** Backend şu an yalnızca `localhost:3000` origin'ini kabul ediyor (`3001` → `403`). Geliştirme ortamında başka port kullanılacaksa `application.properties` üzerinden eklenebilir.
 
 ---
