@@ -31,14 +31,16 @@ CREATE TABLE SurveyQuestion ( -- candidate key:
 );
 
 CREATE TABLE Answers ( -- candidate key:
-                       -- (backer_id, campaign_id, tier_no, survey_no, question_no)
+                       -- (backer_id, campaign_id, survey_no, question_no)
     backer_id   INT NOT NULL,
     campaign_id INT NOT NULL,
+    -- Not in the key: (backer_id, campaign_id) determines it through Pledge.
+    -- Kept on purpose, so the two foreign keys can share it (constraint K3).
     tier_no     INT NOT NULL,
     survey_no   INT NOT NULL,
     question_no INT NOT NULL,
     answer_text TEXT NOT NULL,
-    PRIMARY KEY (backer_id, campaign_id, tier_no, survey_no, question_no),
+    PRIMARY KEY (backer_id, campaign_id, survey_no, question_no),
     -- Both foreign keys share campaign_id and tier_no, so a backer can only
     -- answer the surveys of the tier they pledged to (constraint K3).
     CONSTRAINT fk_answers_pledge FOREIGN KEY (backer_id, campaign_id, tier_no)

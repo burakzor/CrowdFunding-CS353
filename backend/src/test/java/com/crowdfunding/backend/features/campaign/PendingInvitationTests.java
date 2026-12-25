@@ -11,6 +11,8 @@ import com.crowdfunding.backend.security.AuthUser;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -60,20 +62,21 @@ class PendingInvitationTests {
                 .andExpect(jsonPath("$[0].userEmail").doesNotExist());
     }
 
-    @Test
-    void closedCampaignLeavesBothPendingLists() throws Exception {
-        for (String status : new String[]{"SUSPENDED", "FAILED", "SUCCESSFUL"}) {
+    @ParameterizedTest
+    @ValueSource(strings = {"SUSPENDED", "FAILED", "SUCCESSFUL"})
+    void closedCampaignLeavesBothPendingLists(String closed) throws Exception {
+        for (String status : new String[]{"PENDING_REVIEW", "LIVE", closed}) {
             jdbc.update("""
                     UPDATE Campaign SET status = :status, decision = 'APPROVED', admin_id = 1,
                         review_date = CURRENT_TIMESTAMP, start_date = CURRENT_TIMESTAMP - INTERVAL '1 day',
                         deadline = CURRENT_TIMESTAMP + INTERVAL '1 day'
                     WHERE campaign_id = :id
                     """, Map.of("id", DRAFT, "status", status));
-            mvc.perform(get(URL).with(member(owner))).andExpect(status().isOk())
-                    .andExpect(jsonPath("$.length()").value(0));
-            mvc.perform(get("/api/me/invitations").with(member(ELIF))).andExpect(status().isOk())
-                    .andExpect(jsonPath("$[?(@.campaignId == 3)]").isEmpty());
         }
+        mvc.perform(get(URL).with(member(owner))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get("/api/me/invitations").with(member(ELIF))).andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.campaignId == 3)]").isEmpty());
     }
 
     @Test

@@ -76,21 +76,22 @@ class PledgeFlowTests {
 
     @Test
     void confirmsPledgeHoldsMoneyAndUnlocksGoals() throws Exception {
-        // 130 is pledged already, so 60 more crosses the first goal only.
-        jdbc.update("UPDATE StretchGoal SET target_amount = 190 WHERE campaign_id = 1 AND goal_no = 1", Map.of());
+        // 130 is pledged already, so 9900 more crosses the first goal only.
+        jdbc.update("UPDATE Wallet SET balance = 9940 WHERE member_id = :id", Map.of("id", newBacker));
+        jdbc.update("UPDATE StretchGoal SET target_amount = 10030 WHERE campaign_id = 1 AND goal_no = 1", Map.of());
 
-        confirm("{\"campaignId\": 1, \"tierNo\": 1, \"regionId\": 1, \"amount\": 60, \"referrerId\": 4}")
+        confirm("{\"campaignId\": 1, \"tierNo\": 1, \"regionId\": 1, \"amount\": 9900, \"referrerId\": 4}")
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.pledge.status").value("HELD"))
                 .andExpect(jsonPath("$.pledge.tierTitle").value("Early Bird"))
                 .andExpect(jsonPath("$.pledge.regionName").value("Turkey"))
                 .andExpect(jsonPath("$.pledge.referrerName").value("elif"))
-                .andExpect(jsonPath("$.currentAmount").value(190.00))
+                .andExpect(jsonPath("$.currentAmount").value(10030.00))
                 .andExpect(jsonPath("$.backerCount").value(4))
-                .andExpect(jsonPath("$.progressPct").value(1))
+                .andExpect(jsonPath("$.progressPct").value(100))
                 .andExpect(jsonPath("$.remainingQuantity").value(97))
                 .andExpect(jsonPath("$.unlockedStretchGoals.length()").value(1));
-        assertWallet(newBacker, "40.00", "60.00");
+        assertWallet(newBacker, "40.00", "9900.00");
     }
 
     @ParameterizedTest

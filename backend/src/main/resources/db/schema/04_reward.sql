@@ -41,13 +41,15 @@ CREATE TABLE DigitalItem ( -- candidate key: item_id
     link    TEXT NOT NULL
 );
 
-CREATE TABLE Includes ( -- candidate key: (campaign_id, tier_no, item_id)
+CREATE TABLE Includes ( -- candidate key: (item_id, tier_no)
+    -- Not in the key: item_id determines it through RewardItem.
+    -- Kept on purpose, so both foreign keys can share it.
     campaign_id INT NOT NULL,
     tier_no     INT NOT NULL,
     item_id     INT NOT NULL,
     quantity    INT NOT NULL
         CONSTRAINT chk_includes_quantity CHECK (quantity > 0),
-    PRIMARY KEY (campaign_id, tier_no, item_id),
+    PRIMARY KEY (item_id, tier_no),
     CONSTRAINT fk_includes_tier FOREIGN KEY (campaign_id, tier_no)
         REFERENCES RewardTier(campaign_id, tier_no) ON DELETE CASCADE,
     -- NO ACTION: an item that is still in a tier cannot be deleted.
@@ -55,7 +57,7 @@ CREATE TABLE Includes ( -- candidate key: (campaign_id, tier_no, item_id)
         REFERENCES RewardItem(item_id, campaign_id) ON DELETE NO ACTION
 );
 
-CREATE INDEX idx_includes_item ON Includes (item_id);
+CREATE INDEX idx_includes_tier ON Includes (campaign_id, tier_no);
 
 CREATE TABLE ShippingRegion ( -- candidate keys: region_id, region_name
     region_id   SERIAL PRIMARY KEY,

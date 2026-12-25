@@ -1,4 +1,5 @@
 -- Demo data. Every account's password is "password123".
+-- Run it in one transaction (psql -1): T10 and T11 check the subtypes at commit.
 -- Times are relative to now, so live campaigns stay live after a reset.
 -- Wallet balances match the pledges below: held_balance = sum of HELD pledges.
 
@@ -58,7 +59,7 @@ INSERT INTO Campaign (campaign_id, creator_id, category_id, admin_id, title, des
      'APPROVED', CURRENT_TIMESTAMP - INTERVAL '5 days', NULL),
     (2, 3, 5, 1, 'Dungeon Delvers Board Game',
      'A cooperative dungeon crawler for 1 to 4 players.',
-     2000.00, CURRENT_TIMESTAMP - INTERVAL '10 days', CURRENT_TIMESTAMP + INTERVAL '3 days',
+     450.00, CURRENT_TIMESTAMP - INTERVAL '10 days', CURRENT_TIMESTAMP + INTERVAL '3 days',
      'LIVE', CURRENT_TIMESTAMP - INTERVAL '12 days',
      'APPROVED', CURRENT_TIMESTAMP - INTERVAL '10 days', NULL),
     (3, 2, 2, NULL, 'Pocket Synth',
@@ -84,8 +85,7 @@ INSERT INTO StretchGoal (campaign_id, goal_no, description, target_amount, unloc
     (2, 2, 'Expansion map', 3000.00, NULL);
 
 INSERT INTO TeamMember (campaign_id, member_id, role, joined_date) VALUES
-    (1, 3, 'DESIGNER', CURRENT_TIMESTAMP - INTERVAL '7 days'),
-    (2, 5, 'MANAGER', CURRENT_TIMESTAMP - INTERVAL '11 days');
+    (1, 3, 'DESIGNER', CURRENT_TIMESTAMP - INTERVAL '7 days');
 
 INSERT INTO RewardTier (campaign_id, tier_no, title, description, min_amount, quantity_limit) VALUES
     (1, 1, 'Early Bird', 'One Lumo lamp at a lower price, plus the wallpaper pack.', 50.00, 100),
@@ -158,6 +158,10 @@ INSERT INTO Referral (backer_id, campaign_id, referrer_id, referral_date, status
     (4, 2, 5, CURRENT_TIMESTAMP - INTERVAL '6 days', 'CONFIRMED'),
     (6, 5, 2, CURRENT_TIMESTAMP - INTERVAL '45 days', 'CREDITED');
 
+-- Can joined after referring Elif, so the referral stays but earns no credit.
+INSERT INTO TeamMember (campaign_id, member_id, role, joined_date) VALUES
+    (2, 5, 'MANAGER', CURRENT_TIMESTAMP - INTERVAL '5 days');
+
 -- Campaign 5: 350.00 collected, 5% platform fee.
 INSERT INTO Payout (campaign_id, gross_amount, platform_fee, payout_date) VALUES
     (5, 350.00, 17.50, CURRENT_TIMESTAMP - INTERVAL '30 days');
@@ -181,10 +185,15 @@ INSERT INTO SurveyQuestion (campaign_id, tier_no, survey_no, question_no, questi
     (5, 1, 1, 1, 'Which sticker color do you prefer?', 'SHORT_TEXT'),
     (5, 1, 1, 2, 'Do you want your name in the credits?', 'YES_NO');
 
+-- The survey is already closed, so T18 would reject its answers: switch it off meanwhile.
+ALTER TABLE Answers DISABLE TRIGGER trg_answer_survey_open;
+
 INSERT INTO Answers (backer_id, campaign_id, tier_no, survey_no, question_no, answer_text) VALUES
     (4, 5, 1, 1, 1, 'Blue'),
     (4, 5, 1, 1, 2, 'Yes'),
     (6, 5, 1, 1, 1, 'Black');
+
+ALTER TABLE Answers ENABLE TRIGGER trg_answer_survey_open;
 
 INSERT INTO Comment (comment_id, user_id, campaign_id, parent_comment_id, content, posted_at) VALUES
     (1, 4, 1, NULL, 'Does the lamp work with a USB-C power bank?', CURRENT_TIMESTAMP - INTERVAL '2 days'),

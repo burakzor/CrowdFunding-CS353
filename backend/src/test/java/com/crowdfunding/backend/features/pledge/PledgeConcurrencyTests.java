@@ -93,11 +93,12 @@ class PledgeConcurrencyTests {
 
     @Test
     void twoPledgesAtTheSameTimeUnlockTheGoalTheyReachTogether() throws Exception {
-        setFirstGoal("250"); // 130 is pledged already; only both pledges of 60 reach it.
+        jdbc.update("UPDATE Wallet SET balance = 5000 WHERE member_id IN (:ids)", Map.of("ids", List.of(first, second)));
+        setFirstGoal("10100"); // 130 is pledged already; only both pledges of 5000 reach it.
         try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
             Future<?> other = new TransactionTemplate(transactionManager).execute(tx -> {
-                pledge(first, 1);
-                Future<?> running = pool.submit(() -> pledge(second, 2));
+                pledge(first, 1, "5000.00");
+                Future<?> running = pool.submit(() -> pledge(second, 2, "5000.00"));
                 // It has to wait for this transaction, otherwise neither pledge sees the other.
                 assertThatThrownBy(() -> running.get(2, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
                 return running;
@@ -129,8 +130,12 @@ class PledgeConcurrencyTests {
     }
 
     private void pledge(int backerId, int tierNo) {
+        pledge(backerId, tierNo, "60.00");
+    }
+
+    private void pledge(int backerId, int tierNo, String amount) {
         pledgeService.confirmPledge(backerId,
-                new PledgeRequest(LAMP, tierNo, TURKEY, new BigDecimal("60.00"), null));
+                new PledgeRequest(LAMP, tierNo, TURKEY, new BigDecimal(amount), null));
     }
 
     private BigDecimal held(int backerId) {
@@ -150,13 +155,17 @@ class PledgeConcurrencyTests {
     }
 
     private int insertBacker(String name) {
+        // One statement, because a user without a subtype is refused at commit.
         int userId = jdbc.queryForObject("""
-                INSERT INTO Users (full_name, user_name, user_email, password)
-                VALUES (:name, :name, :name || '@example.com', 'x')
+                WITH new_user AS (
+                    INSERT INTO Users (full_name, user_name, user_email, password)
+                    VALUES (:name, :name, :name || '@example.com', 'x')
+                    RETURNING user_id
+                )
+                INSERT INTO Member (user_id) SELECT user_id FROM new_user
                 RETURNING user_id
                 """, Map.of("name", name), Integer.class);
         Map<String, Integer> id = Map.of("id", userId);
-        jdbc.update("INSERT INTO Member (user_id) VALUES (:id)", id);
         jdbc.update("""
                 INSERT INTO Backer (user_id, street, city, postal_code, country)
                 VALUES (:id, 'Ataturk Cd. 1', 'Ankara', '06800', 'Turkey')
