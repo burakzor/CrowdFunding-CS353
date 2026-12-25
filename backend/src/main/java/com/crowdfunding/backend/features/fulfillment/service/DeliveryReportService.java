@@ -1,5 +1,6 @@
 package com.crowdfunding.backend.features.fulfillment.service;
 
+import com.crowdfunding.backend.common.exception.BadRequestException;
 import com.crowdfunding.backend.common.exception.BusinessRuleException;
 import com.crowdfunding.backend.common.exception.ConflictException;
 import com.crowdfunding.backend.common.exception.NotFoundException;
@@ -76,6 +77,9 @@ public class DeliveryReportService {
         }
         String note = request.resolutionNote() == null || request.resolutionNote().isBlank()
                 ? null : request.resolutionNote().trim();
+        if (next.isFinal() && note == null) {
+            throw new BadRequestException("RESOLUTION_NOTE_REQUIRED", "Explain the final decision to the backer");
+        }
         if (reportRepository.updateStatus(reportId, report.status(), next, note, adminId) == 0) {
             throw new ConflictException("CONCURRENT_UPDATE", "Another administrator just changed this report");
         }

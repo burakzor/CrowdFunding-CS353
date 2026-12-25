@@ -2,6 +2,7 @@ package com.crowdfunding.backend.features.user.service;
 
 import com.crowdfunding.backend.common.exception.BadRequestException;
 import com.crowdfunding.backend.common.exception.ConflictException;
+import com.crowdfunding.backend.common.exception.ForbiddenException;
 import com.crowdfunding.backend.common.exception.UnauthorizedException;
 import com.crowdfunding.backend.features.user.dto.request.CreateAdminRequest;
 import com.crowdfunding.backend.features.user.dto.request.LoginRequest;
@@ -69,10 +70,15 @@ public class AuthService {
     /** L1 + password check + L2. Unknown user and wrong password give the same error. */
     @Transactional(readOnly = true)
     public AuthUser login(LoginRequest request) {
-        User user = userRepository.findActiveByLogin(request.login().trim())
+        User user = userRepository.findByLogin(request.login().trim())
                 .filter(u -> passwordEncoder.matches(request.password(), u.passwordHash()))
                 .orElseThrow(() -> new UnauthorizedException(
                         "INVALID_CREDENTIALS", "Wrong user name, email or password"));
+
+        if (!"ACTIVE".equals(user.accountStatus())) {
+            throw new ForbiddenException("ACCOUNT_" + user.accountStatus(),
+                    "This account is " + user.accountStatus().toLowerCase(java.util.Locale.ROOT));
+        }
 
         AccountInfo account = userRepository.findAccountInfo(user.userId())
                 .orElseThrow(() -> new UnauthorizedException(

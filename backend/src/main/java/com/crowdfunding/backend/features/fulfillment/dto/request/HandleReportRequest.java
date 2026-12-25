@@ -4,6 +4,6 @@ import com.crowdfunding.backend.features.fulfillment.model.ReportStatus;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
-/** The note is optional and is shown to the backer. */
+/** A final decision requires a note for the backer. */
 public record HandleReportRequest(@NotNull ReportStatus status, @Size(max = 2000) String resolutionNote) {
 }

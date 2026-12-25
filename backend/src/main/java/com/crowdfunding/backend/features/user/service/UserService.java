@@ -5,6 +5,7 @@ import com.crowdfunding.backend.common.exception.BusinessRuleException;
 import com.crowdfunding.backend.common.exception.ForbiddenException;
 import com.crowdfunding.backend.common.exception.NotFoundException;
 import com.crowdfunding.backend.common.response.PageResponse;
+import com.crowdfunding.backend.features.pledge.model.ShippingDestination;
 import com.crowdfunding.backend.features.user.dto.request.UpdateAddressRequest;
 import com.crowdfunding.backend.features.user.dto.request.UpdateBioRequest;
 import com.crowdfunding.backend.features.user.dto.request.UpdateProfileRequest;
@@ -58,6 +59,12 @@ public class UserService {
         }
         if (userRepository.updateAddress(userId, street, city, postalCode, country) == 0) {
             throw new BusinessRuleException("NOT_A_BACKER", "Only backers have an address");
+        }
+        for (String region : userRepository.pendingShippingRegions(userId)) {
+            if (!ShippingDestination.matches(country, region)) {
+                throw new BusinessRuleException("SHIPPING_ADDRESS_REQUIRED",
+                        "Keep an address in " + region + " until your physical rewards have shipped");
+            }
         }
         return getMe(userId);
     }

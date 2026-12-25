@@ -7,6 +7,6 @@ import jakarta.validation.constraints.Size;
 import java.util.Set;
 
 public record CommentRequest(
-        @NotBlank String content,
+        @NotBlank @Size(max = 4000) String content,
         @Positive Integer parentCommentId,
         @Size(max = 50) Set<@NotNull @Positive Integer> tags) {}

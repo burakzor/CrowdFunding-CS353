@@ -60,6 +60,7 @@ public class CommentRepository {
         return !jdbc.queryForList("""
                 SELECT comment_id FROM Comment
                 WHERE comment_id = :parentId AND campaign_id = :campaignId
+                  AND parent_comment_id IS NULL
                 FOR KEY SHARE
                 """, Map.of("campaignId", campaignId, "parentId", parentId), Integer.class).isEmpty();
     }

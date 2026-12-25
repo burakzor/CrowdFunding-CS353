@@ -45,7 +45,7 @@ public class CommentService {
         }
         if (request.parentCommentId() != null
                 && !commentRepository.hasParent(campaignId, request.parentCommentId())) {
-            throw new ConflictException("COMMENT_PARENT_MISMATCH", "Parent comment does not belong to this campaign");
+            throw new ConflictException("COMMENT_PARENT_MISMATCH", "Reply to a top-level comment in this campaign");
         }
         int commentId = commentRepository.add(campaignId, user.userId(), request);
         for (int memberId : tags) {
