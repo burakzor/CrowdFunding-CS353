@@ -33,8 +33,8 @@ export function fetchShippingOptions(campaignId: number, tierNo: number) {
   });
 }
 
-export function fetchReferrer(referrerId: number) {
-  return basicFetch(`/api/pledges/referrers/${referrerId}`, { schema: referrerSchema });
+export function fetchReferrer(referrerId: number, campaignId: number) {
+  return basicFetch(`/api/pledges/referrers/${referrerId}?campaignId=${campaignId}`, { schema: referrerSchema });
 }
 
 export function fetchMyPledge(campaignId: number) {

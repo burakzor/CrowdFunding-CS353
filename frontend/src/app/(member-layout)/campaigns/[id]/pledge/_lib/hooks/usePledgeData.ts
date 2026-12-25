@@ -32,12 +32,12 @@ export function useShippingOptions(campaignId: number, tierNo: number | null) {
   });
 }
 
-/** The member behind a `?ref=` link; a broken link just shows no referral note. */
-export function useReferrer(referrerId: number | null) {
+/** The member behind a `?ref=` link for this campaign; a broken or owner/team link shows no referral note. */
+export function useReferrer(referrerId: number | null, campaignId: number, enabled = true) {
   return useQuery({
-    queryKey: queryKeys.pledges.referrer(referrerId ?? 0),
-    queryFn: () => fetchReferrer(referrerId ?? 0),
-    enabled: referrerId !== null,
+    queryKey: queryKeys.pledges.referrer(referrerId ?? 0, campaignId),
+    queryFn: () => fetchReferrer(referrerId ?? 0, campaignId),
+    enabled: enabled && referrerId !== null,
     retry: false,
   });
 }

@@ -57,7 +57,7 @@ export default function PledgeForm({ campaign, tierNo, initialRegionId, referrer
   const regions = useRegions();
   const options = useShippingOptions(campaignId, tierNo);
   const wallet = useWallet({ enabled: isMember });
-  const referrer = useReferrer(referrerId);
+  const referrer = useReferrer(referrerId, campaignId, isMember);
   const confirm = useConfirmPledge();
 
   const shippingOptions = options.data ?? [];

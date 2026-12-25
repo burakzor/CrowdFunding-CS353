@@ -49,7 +49,8 @@ export const queryKeys = {
     detail: (campaignId: number) => ['pledges', campaignId] as const,
     shippingOptions: (campaignId: number, tierNo: number) =>
       ['pledges', 'shipping-options', campaignId, tierNo] as const,
-    referrer: (referrerId: number) => ['pledges', 'referrer', referrerId] as const,
+    referrer: (referrerId: number, campaignId?: number) =>
+      ['pledges', 'referrer', referrerId, campaignId ?? null] as const,
     check: (input: { campaignId: number; tierNo: number; regionId: number; amount: number }) =>
       ['pledges', 'check', input] as const,
     /** The POST /api/pledges response, kept client-side for the "Pledge confirmed" page. */
